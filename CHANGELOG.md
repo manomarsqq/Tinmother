@@ -1,5 +1,19 @@
 # Myrddin Changelog
 
+### Myrddin 0.6.0
+- Formatting toolbar on every post, like the XenForo editor on SpaceBattles,
+  Sufficient Velocity and Questionable Questing: bold, italic, underline,
+  strikethrough, sub/superscript, text colour (the forum palette or a custom
+  colour), font, size, links and fake links, images, YouTube videos,
+  alignment, lists, indents, quotes, spoilers, inline spoilers, code, headings,
+  tables, horizontal lines and remove formatting. Ctrl+B/I/U and undo work.
+- Fake links (`[URL=#]`) look like links and go nowhere, on the forum, in the
+  previews and on AO3.
+- The Classic PHO preview shows post formatting the way the forum does instead
+  of raw tags.
+- AO3 output keeps text colours and fonts, as work skin classes. Copy the work
+  skin into AO3 again.
+
 ### Myrddin 0.5.2
 - AO3 Forum output with *Hide Creator's Style* on now matches Classic PHO line
   for line. AO3 was wrapping each line held in a `<div>` in its own paragraph,

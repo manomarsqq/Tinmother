@@ -13,6 +13,100 @@
 // post = { user: user|null, date: 'Jan 1, 2011', content: 'raw BBCode' }
 
 export var DEFAULT_FORUM_NAME = 'Parahumans Online';
+
+// ---------------------------------------------------------------------------
+// Colours and fonts. XenForo's editor (SpaceBattles, Sufficient Velocity,
+// Questionable Questing) offers this palette and writes [COLOR=rgb(r, g, b)].
+export var EDITOR_COLORS = [
+  [97, 189, 109], [26, 188, 156], [84, 172, 210], [44, 130, 201], [147, 101, 184], [71, 85, 119], [204, 204, 204],
+  [65, 168, 95], [0, 168, 133], [61, 142, 185], [41, 105, 176], [85, 57, 130], [40, 50, 78], [0, 0, 0],
+  [247, 218, 100], [251, 160, 38], [235, 107, 86], [226, 80, 65], [163, 143, 132], [239, 239, 239], [255, 255, 255],
+  [250, 197, 28], [243, 121, 52], [209, 72, 65], [184, 49, 47], [124, 112, 107], [209, 213, 216]
+];
+
+// The fonts XenForo's editor offers, with fallbacks.
+export var EDITOR_FONTS = [
+  { name: 'Arial', stack: 'Arial, Helvetica, sans-serif' },
+  { name: 'Book Antiqua', stack: '"Book Antiqua", Palatino, serif' },
+  { name: 'Courier New', stack: '"Courier New", Courier, monospace' },
+  { name: 'Georgia', stack: 'Georgia, serif' },
+  { name: 'Tahoma', stack: 'Tahoma, Geneva, sans-serif' },
+  { name: 'Times New Roman', stack: '"Times New Roman", Times, serif' },
+  { name: 'Trebuchet MS', stack: '"Trebuchet MS", Helvetica, sans-serif' },
+  { name: 'Verdana', stack: 'Verdana, Geneva, sans-serif' }
+];
+
+var NAMED_COLORS = {
+  black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0], green: [0, 128, 0], blue: [0, 0, 255],
+  yellow: [255, 255, 0], orange: [255, 165, 0], purple: [128, 0, 128], pink: [255, 192, 203], brown: [165, 42, 42],
+  gray: [128, 128, 128], grey: [128, 128, 128], silver: [192, 192, 192], maroon: [128, 0, 0], navy: [0, 0, 128],
+  teal: [0, 128, 128], olive: [128, 128, 0], lime: [0, 255, 0], aqua: [0, 255, 255], cyan: [0, 255, 255],
+  fuchsia: [255, 0, 255], magenta: [255, 0, 255], gold: [255, 215, 0], indigo: [75, 0, 130], violet: [238, 130, 238],
+  crimson: [220, 20, 60], darkred: [139, 0, 0], darkblue: [0, 0, 139], darkgreen: [0, 100, 0], orangered: [255, 69, 0],
+  skyblue: [135, 206, 235], lightblue: [173, 216, 230], lightgreen: [144, 238, 144], darkorange: [255, 140, 0],
+  turquoise: [64, 224, 208], salmon: [250, 128, 114], tomato: [255, 99, 71], coral: [255, 127, 80],
+  khaki: [240, 230, 140], beige: [245, 245, 220], tan: [210, 180, 140], lavender: [230, 230, 250],
+  darkgray: [169, 169, 169], darkgrey: [169, 169, 169], lightgray: [211, 211, 211], lightgrey: [211, 211, 211]
+};
+
+function hex2(n) { return (n < 16 ? '0' : '') + n.toString(16); }
+function toHex(rgb) { return '#' + hex2(rgb[0]) + hex2(rgb[1]) + hex2(rgb[2]); }
+
+// [r, g, b] for a colour XenForo accepts, or null.
+export function parseColor(color) {
+  color = String(color || '').trim().replace(/^["']|["']$/g, '').toLowerCase();
+  var m;
+  if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(color))) {
+    return [parseInt(m[1] + m[1], 16), parseInt(m[2] + m[2], 16), parseInt(m[3] + m[3], 16)];
+  }
+  if ((m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(color))) {
+    return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+  }
+  if ((m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(color))) {
+    return [m[1], m[2], m[3]].map(function (v) { return Math.min(255, parseInt(v, 10)); });
+  }
+  return NAMED_COLORS[color] ? NAMED_COLORS[color].slice() : null;
+}
+
+// AO3 drops inline styles, so on AO3 a colour is a work skin class. The skin
+// has one per XenForo palette colour plus a 6×6×6 grid; any other colour gets
+// the nearest of those.
+export var AO3_PALETTE = (function () {
+  var seen = {};
+  var out = [];
+  var add = function (rgb) {
+    var h = toHex(rgb);
+    if (!seen[h]) { seen[h] = true; out.push(h); }
+  };
+  var levels = [0, 51, 102, 153, 204, 255];
+  EDITOR_COLORS.forEach(add);
+  levels.forEach(function (r) { levels.forEach(function (g) { levels.forEach(function (b) { add([r, g, b]); }); }); });
+  return out;
+})();
+
+export function ao3ColorClass(color) {
+  var rgb = parseColor(color);
+  if (!rgb) { return null; }
+  var best = null;
+  var bestDistance = Infinity;
+  AO3_PALETTE.forEach(function (h) {
+    var c = parseColor(h);
+    var d = 2 * Math.pow(c[0] - rgb[0], 2) + 4 * Math.pow(c[1] - rgb[1], 2) + 3 * Math.pow(c[2] - rgb[2], 2);
+    if (d < bestDistance) { bestDistance = d; best = h; }
+  });
+  return 'fm-c-' + best.slice(1);
+}
+
+export function fontSlug(name) {
+  return String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+// A work skin class for one of the editor's fonts, or null.
+export function ao3FontClass(font) {
+  var slug = fontSlug(String(font || '').trim().replace(/^["']|["']$/g, ''));
+  return EDITOR_FONTS.some(function (f) { return fontSlug(f.name) === slug; }) ? 'fm-font-' + slug : null;
+}
+
 export var PLACEHOLDER_USER = 'Placeholder_User';
 
 // Colors chosen to stay readable on both dark and light XenForo styles.
@@ -608,7 +702,7 @@ function htmlPost(post, o, bbToHtml) {
   var name = userName(post.user);
   // Classic PHO prints a post's line breaks as they are, blank lines included,
   // in one paragraph; AO3 also drops paragraph margins inside a reply's <dd>.
-  var body = splitLead(bbToHtml ? bbToHtml(post.content || '', 'ao3', { lineBreaks: true }) :
+  var body = splitLead(bbToHtml ? bbToHtml(post.content || '', 'ao3', { lineBreaks: true, colorClass: ao3ColorClass, fontClass: ao3FontClass }) :
     (post.content ? '<p>' + escapeHtml(post.content).replace(/\r?\n/g, '<br />') + '</p>' : ''));
   var nameHtml = '<strong class="fm-name">' + (o.reply ? classicOnly('►') : '') + escapeHtml(name) +
     classicOnly(o.pm ? ':' : ' ') + '</strong>';
@@ -848,6 +942,14 @@ export function workSkinCss(themeName) {
   rule('.fm-hr', ['border: none', 'border-top: 1px solid ' + t.border, 'margin: 0.8em 0']);
   rule('.fm-media', ['margin: 0.5em 0', 'font-size: 0.9em']);
   rule('.fm-mention', ['color: ' + t.accent]);
+  rule('.fm-fakelink', ['cursor: default']);
+  // [COLOR] and [FONT] from post text (see ao3ColorClass and ao3FontClass).
+  AO3_PALETTE.forEach(function (hex) {
+    rules.push('.fm-c-' + hex.slice(1) + ' { color: ' + hex + '; }');
+  });
+  EDITOR_FONTS.forEach(function (font) {
+    rule('.fm-font-' + fontSlug(font.name), ['font-family: ' + font.stack]);
+  });
   [0.65, 0.8, 1, 1.15, 1.4, 1.7, 2.1].forEach(function (size, i) {
     rule('.fm-size-' + (i + 1), ['font-size: ' + size + 'em']);
   });

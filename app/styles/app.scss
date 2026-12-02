@@ -189,6 +189,107 @@ a.highlight {
 }
 
 // ---------------------------------------------------------------------------
+// Post editor toolbar (post-editor component), laid out like XenForo's.
+
+.post-editor {
+  .bb-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    padding: 3px 4px;
+    background: #f5f5f5;
+    border: 1px solid #ccc;
+    border-bottom: 0;
+    border-radius: 4px 4px 0 0;
+  }
+
+  .bb-tool-group { display: inline-flex; }
+
+  .bb-tool {
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    color: #555;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    line-height: 24px;
+
+    &:hover, &:focus { background: #e6e6e6; border-color: #ccc; outline: 0; }
+    &.active { background: #dce8f5; border-color: #9cbde0; color: #2a6db0; }
+  }
+
+  .post-area { border-top-left-radius: 0; border-top-right-radius: 0; }
+
+  .bb-panel {
+    position: relative;
+    padding: 8px 10px 10px;
+    background: #fafafa;
+    border: 1px solid #ccc;
+    border-bottom: 0;
+  }
+
+  .bb-panel-close { position: absolute; top: 4px; right: 8px; }
+  .bb-panel-title { margin-bottom: 6px; font-weight: bold; }
+  .bb-panel-hint { margin-left: 4px; font-weight: normal; font-size: 12px; opacity: 0.7; }
+  .bb-panel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .bb-panel-error { margin-bottom: 6px; color: #c9302c; }
+
+  .bb-swatches {
+    display: grid;
+    grid-template-columns: repeat(7, 22px);
+    gap: 4px;
+  }
+
+  .bb-swatch {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid rgba(0, 0, 0, 0.25);
+    border-radius: 3px;
+
+    &:hover, &:focus { transform: scale(1.15); outline: 0; box-shadow: 0 0 0 2px #6aa6e8; }
+  }
+
+  .bb-color-input { width: 40px; height: 24px; padding: 0 2px; vertical-align: middle; }
+
+  .bb-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+
+  .bb-choice {
+    padding: 3px 10px;
+    color: inherit;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    line-height: 1.3;
+
+    &:hover, &:focus { border-color: #6aa6e8; outline: 0; }
+  }
+
+  .bb-choice-h1 { font-size: 20px; font-weight: bold; }
+  .bb-choice-h2 { font-size: 17px; font-weight: bold; }
+  .bb-choice-h3 { font-size: 15px; font-weight: bold; }
+
+  .bb-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+
+    label { flex: 1 1 180px; margin: 0; font-weight: normal; }
+    .bb-check { flex: 1 1 100%; }
+  }
+}
+
+body.theme-dark .post-editor {
+  .bb-toolbar, .bb-panel { background: #1c2028; border-color: #323946; }
+  .bb-tool { color: #c3cad5; }
+  .bb-tool:hover, .bb-tool:focus { background: #232833; border-color: #323946; }
+  .bb-tool.active { background: #1f3550; border-color: #3d6a9c; color: #9cc6f2; }
+  .bb-choice { background: #11141a; border-color: #323946; }
+}
+
+// ---------------------------------------------------------------------------
 // Output format settings
 
 .output-options {
@@ -265,7 +366,10 @@ a.highlight {
   font-size: 14px;
   line-height: 1.5;
   word-wrap: break-word;
+}
 
+// Rendered BBCode, in the forum preview and in the Classic PHO preview.
+.xf-preview, .classic-preview {
   // Matches a real XenForo test post: tables fill the width, header cells
   // are centred, and cells are vertically centred.
   .bb-table {
@@ -369,6 +473,16 @@ a.highlight {
   .bb-size-5 { font-size: 22px; }
   .bb-size-6 { font-size: 26px; }
   .bb-size-7 { font-size: 32px; line-height: 1.2; }
+  .bb-fakelink { cursor: default; }
+}
+
+// The Classic preview has no forum theme, so its boxes use neutral tints that
+// work on the light and the dark app.
+.classic-preview {
+  .bb-quote, .bb-code, .bb-spoiler-body { background: rgba(128, 128, 128, 0.08); border-color: rgba(128, 128, 128, 0.45); }
+  .bb-table td, .bb-table th, .bb-icode, .bb-hr { border-color: rgba(128, 128, 128, 0.45); }
+  .bb-spoiler-head, .bb-ispoiler, .bb-table th { background: rgba(128, 128, 128, 0.18); }
+  .bb-fakelink { color: #3a8fd6; }
 }
 
 // ---------------------------------------------------------------------------

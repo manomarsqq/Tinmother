@@ -2,7 +2,7 @@
   {{#unless model.isClassicFormat}}
     {{interlude-output doc=model showOutput=model.settings.showOutput}}
   {{else}}
-  <div id="interludeTextContent">
+  <div id="interludeTextContent" class="{{if model.settings.showOutput '' 'classic-preview'}}">
     {{#if model.settings.showOutput}}
       <p>[CENTER]■[/CENTER]</p>
       <p>
@@ -56,11 +56,11 @@
             <b>Subject:</b> {{thread.name}}
           </p>
           <p>
-            <b>{{if thread.firstPost.user thread.firstPost.user.name "Placeholder_User"}}:</b> {{html-output thread.firstPost.content}}
+            <b>{{if thread.firstPost.user thread.firstPost.user.name "Placeholder_User"}}:</b> {{bb-html thread.firstPost.content}}
           </p>
           {{#each thread.posts as |post|}}
             <p>
-              <b>{{if post.user post.user.name "Placeholder_User"}}:</b> {{html-output post.content}}
+              <b>{{if post.user post.user.name "Placeholder_User"}}:</b> {{bb-html post.content}}
             </p>
           {{/each}}
           <p style="text-align: center">■</p>
@@ -123,7 +123,7 @@
             ({{tag.name}})
           {{/each}}<br/>
           Posted On {{moment thread.firstPost.postedOn 'MMM Do YYYY' 'MM/DD/YYYY'}}:<br/>
-          {{html-output thread.firstPost.content}}
+          {{bb-html thread.firstPost.content}}
         </p>
 
         {{#each thread.posts as |post index|}}
@@ -145,7 +145,7 @@
               ({{tag.name}})
             {{/each}}<br/>
             Replied On {{moment post.postedOn 'MMM Do YYYY' 'MM/DD/YYYY'}}:<br/>
-            {{html-output post.content}}
+            {{bb-html post.content}}
           </p>
 
           <p>

@@ -6,8 +6,9 @@
 //           styles are allowed (colors, fonts), roughly matching how XenForo 2
 //           (SpaceBattles / Sufficient Velocity / Questionable Questing) renders.
 //   'ao3' - for AO3 chapter HTML. AO3 strips `style` attributes, so everything is
-//           expressed with `fm-` classes that the generated work skin defines.
-//           Colors and fonts can't survive and are dropped (the text is kept).
+//           expressed with `fm-` classes that the generated work skin defines,
+//           colours and fonts included: pass `colorClass` and `fontClass`
+//           (forum-format.js has them) or they are dropped.
 
 var BLOCK_TAGS = {
   quote: true, spoiler: true, center: true, left: true, right: true,
@@ -357,12 +358,20 @@ Renderer.prototype.node = function (node) {
       return '<sup>' + inner() + '</sup>';
     case 'color': {
       var color = safeColor(opt);
-      if (!color || ao3) { return inner(); }
+      if (ao3) {
+        var colorClass = color && this.options.colorClass && this.options.colorClass(color);
+        return colorClass ? '<span class="' + colorClass + '">' + inner() + '</span>' : inner();
+      }
+      if (!color) { return inner(); }
       return '<span style="color: ' + escapeHtml(color) + '">' + inner() + '</span>';
     }
     case 'font': {
       var font = safeFont(opt);
-      if (!font || ao3) { return inner(); }
+      if (ao3) {
+        var fontClass = font && this.options.fontClass && this.options.fontClass(font);
+        return fontClass ? '<span class="' + fontClass + '">' + inner() + '</span>' : inner();
+      }
+      if (!font) { return inner(); }
       return '<span style="font-family: \'' + escapeHtml(font) + '\'">' + inner() + '</span>';
     }
     case 'size':
@@ -371,6 +380,12 @@ Renderer.prototype.node = function (node) {
     case 'email': {
       var target = opt !== undefined ? opt : plainText(node);
       var href = node.name === 'email' ? ('mailto:' + stripQuotes(target).trim()) : safeUrl(target);
+      // A fake link: [URL=#] (XenForo makes that a link to the top of the
+      // page) or an address that isn't a web address. It looks like a link
+      // and goes nowhere; AO3 styles an <a> without an href as a link too.
+      if (!href && node.name === 'url') {
+        return '<a class="' + this.cls('fakelink') + '">' + inner() + '</a>';
+      }
       if (!href || (node.name === 'email' && !/^mailto:[^\s@]+@[^\s@]+$/.test(href))) {
         return inner();
       }

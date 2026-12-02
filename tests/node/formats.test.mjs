@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { bbcodeToHtml, quoteAuthor } from '../../app/utils/bbcode.js';
 import {
   forumBBCode, ao3Html, workSkinCss, xfPreviewCss, threadLayout, pageList, numToWord, THEMES, avatarUrl,
-  pmParticipants, pmHeadline, classicPageList, glyphs, avatarIndex
+  pmParticipants, pmHeadline, classicPageList, glyphs, avatarIndex,
+  EDITOR_COLORS, EDITOR_FONTS, AO3_PALETTE, ao3ColorClass, ao3FontClass, parseColor
 } from '../../app/utils/forum-format.js';
 
 var bagrat = { id: '1', name: 'Bagrat', tags: [{ id: '1', name: 'Veteran Member' }, { id: '18', name: 'Moderator' }] };
@@ -59,9 +60,10 @@ test('quote author parsing', function () {
   assert.match(bbcodeToHtml('[quote="Bagrat, post: 1"]hi[/quote]', 'xf'), /Bagrat said:/);
 });
 
-test('color and font: inline style in xf, dropped in ao3', function () {
+test('color and font: inline style in xf, a skin class in ao3', function () {
   assert.equal(bbcodeToHtml('[color=red]x[/color]', 'xf'), '<span style="color: red">x</span>');
-  assert.equal(bbcodeToHtml('[color=red]x[/color]', 'ao3'), '<p>x</p>');
+  assert.equal(bbcodeToHtml('[color=red]x[/color]', 'ao3'), '<p>x</p>', 'dropped without a colorClass');
+  assert.equal(bbcodeToHtml('[color=red]x[/color]', 'ao3', { colorClass: ao3ColorClass }), '<p><span class="fm-c-ff0000">x</span></p>');
   assert.equal(bbcodeToHtml('[color=red;background:url(x)]x[/color]', 'xf'), 'x');
 });
 
@@ -74,7 +76,8 @@ test('ao3 mode never emits style attributes', function () {
 
 test('urls are validated', function () {
   assert.equal(bbcodeToHtml('[url=https://a.b/c]x[/url]', 'xf'), '<a href="https://a.b/c">x</a>');
-  assert.equal(bbcodeToHtml('[url=javascript:alert(1)]x[/url]', 'xf'), 'x');
+  // Not a web address: a fake link, with no href to follow.
+  assert.equal(bbcodeToHtml('[url=javascript:alert(1)]x[/url]', 'xf'), '<a class="bb-fakelink">x</a>');
   assert.equal(bbcodeToHtml('[img]javascript:x[/img]', 'xf'), 'javascript:x');
 });
 
@@ -541,4 +544,47 @@ test('AO3 has nothing to rewrite in the chapter HTML', function () {
   snap.threads[0].replies[6].content = '[spoiler=Wild]Hidden[/spoiler]\n[code]x = 1[/code]\n[table][tr][td]a[/td][/tr][/table]\n[heading=2]Head[/heading]\n[center]mid[/center]\n[indent]in[/indent]\n[hr][/hr]\nend';
   assert.deepEqual(ao3Rewrites(ao3Html(snap, { bbToHtml: bbcodeToHtml })), []);
   assert.deepEqual(ao3Rewrites('<div>loose</div><p><div>x</div></p>'), ['text in <div>: loose', '<div> inside <#root>p>', 'text in <div>: x']);
+});
+
+// --- Editor formatting -----------------------------------------------------
+
+test('XenForo palette colours each get their own AO3 class; others snap to the nearest', function () {
+  EDITOR_COLORS.forEach(function (rgb) {
+    var hex = '#' + rgb.map(function (n) { return (n < 16 ? '0' : '') + n.toString(16); }).join('');
+    assert.equal(ao3ColorClass('rgb(' + rgb.join(', ') + ')'), 'fm-c-' + hex.slice(1));
+  });
+  assert.equal(ao3ColorClass('#f00'), 'fm-c-ff0000');
+  assert.equal(ao3ColorClass('#fe0101'), 'fm-c-ff0000');
+  assert.equal(ao3ColorClass('Crimson'), ao3ColorClass('#dc143c'));
+  assert.equal(ao3ColorClass('notacolour'), null);
+  assert.deepEqual(parseColor('"#ABC"'), [170, 187, 204]);
+  assert.equal(AO3_PALETTE.length, new Set(AO3_PALETTE).size);
+});
+
+test('fonts: the editor\'s eight map to AO3 classes, anything else is dropped', function () {
+  assert.equal(EDITOR_FONTS.length, 8);
+  assert.equal(ao3FontClass('Times New Roman'), 'fm-font-times-new-roman');
+  assert.equal(ao3FontClass("'Courier New'"), 'fm-font-courier-new');
+  assert.equal(ao3FontClass('Comic Sans MS'), null);
+});
+
+test('every AO3 colour and font class is in the work skin, and the skin stays under AO3\'s size limit', function () {
+  var css = workSkinCss('midnight');
+  AO3_PALETTE.forEach(function (hex) { assert.ok(css.includes('.fm-c-' + hex.slice(1) + ' { color: ' + hex + '; }'), hex); });
+  EDITOR_FONTS.forEach(function (f) { assert.ok(css.includes(ao3FontClass(f.name) + ' {'), f.name); });
+  assert.ok(css.length < 510000);
+});
+
+test('AO3 output keeps forum formatting: colour, font, size, fake links, real links', function () {
+  var snap = snapshot(1);
+  snap.threads[0].op.content = '[COLOR=rgb(226, 80, 65)][B]Red[/B][/COLOR] [FONT=Georgia]serif[/FONT] [SIZE=5]big[/SIZE] ' +
+    '[URL=#]fake[/URL] [URL=https://example.com]real[/URL] [S]gone[/S] [SUP]up[/SUP]';
+  var html = ao3Html(snap, { bbToHtml: bbcodeToHtml });
+  assert.ok(html.includes('<span class="fm-c-e25041"><strong>Red</strong></span>'));
+  assert.ok(html.includes('<span class="fm-font-georgia">serif</span>'));
+  assert.ok(html.includes('<span class="fm-size-5">big</span>'));
+  assert.ok(html.includes('<a class="fm-fakelink">fake</a>'));
+  assert.ok(html.includes('<a href="https://example.com">real</a>'));
+  assert.ok(html.includes('<s>gone</s> <sup>up</sup>'));
+  assert.doesNotMatch(html, /style=/);
 });

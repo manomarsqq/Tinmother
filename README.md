@@ -100,7 +100,28 @@ work skin rebuilds the forum from it:
 
 The preview's **Hide creator's style** button shows what those readers see.
 
-Post bodies can use BBCode in all formats. The forum formats convert it.
+### Formatting posts
+
+Every post box has a toolbar like the editor on SpaceBattles, Sufficient
+Velocity and Questionable Questing (XenForo). It writes the same BBCode those
+forums use, so you can also type the tags yourself:
+- Bold, italic, underline, strikethrough, subscript, superscript (Ctrl+B,
+  Ctrl+I and Ctrl+U work too, and Ctrl+Z undoes a button)
+- Text colour from the forum editor's palette, or any custom colour
+- Font (the forum editor's eight) and text size 1–7
+- Links, and **fake links**: they look like links and go nowhere
+  (`[URL=#]`, which XenForo turns into a link to the top of the page)
+- Images, YouTube videos, alignment, bulleted and numbered lists, indents
+- Quotes with a name, spoilers with a title, inline spoilers, code blocks,
+  inline code, headings, tables and horizontal lines
+- Remove formatting from the selection
+
+Classic PHO and Forum BBCode keep the BBCode as typed, and their previews show
+it the way the forum does. The AO3 output turns it into HTML. AO3 drops inline
+styles, so colours and fonts become work skin classes: every palette colour has
+its own, and any other colour uses the nearest of 216 more. With *Hide
+Creator's Style* on, AO3 can't show colours or fonts at all, so that text shows
+in the normal colour and font there.
 
 ###TODOs:
 - BUGFIXES.

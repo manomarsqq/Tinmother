@@ -1,4 +1,115 @@
-{{textarea 
+<div class="bb-toolbar" role="toolbar" aria-label="Formatting">
+  {{#each toolGroups as |group|}}
+    <span class="bb-tool-group">
+      {{#each group as |tool|}}
+        <button type="button" class="bb-tool {{if (eq-str panel tool.key) 'active'}}" title="{{tool.title}}" aria-label="{{tool.title}}" {{action "tool" tool}}>{{fa-icon tool.icon}}</button>
+      {{/each}}
+    </span>
+  {{/each}}
+</div>
+
+{{#if panel}}
+  <div class="bb-panel">
+    <button type="button" class="close bb-panel-close" title="Close" {{action "closePanel"}}>&times;</button>
+
+    {{#if (eq-str panel "color")}}
+      <div class="bb-panel-title">Text colour <span class="bb-panel-hint">the forum editor's palette</span></div>
+      <div class="bb-swatches">
+        {{#each colors as |color|}}
+          <button type="button" class="bb-swatch" style="{{color.style}}" title="{{color.css}}" {{action "insertColor" color.css}}></button>
+        {{/each}}
+      </div>
+      <div class="bb-panel-row">
+        <label>Custom {{input type="color" value=customColor class="bb-color-input"}}</label>
+        <button type="button" class="btn btn-default btn-xs" {{action "insertCustomColor"}}>Use this colour</button>
+      </div>
+    {{/if}}
+
+    {{#if (eq-str panel "font")}}
+      <div class="bb-panel-title">Font</div>
+      <div class="bb-choices">
+        {{#each fonts as |font|}}
+          <button type="button" class="bb-choice" style="font-family: {{font.stack}}" {{action "insertFont" font.name}}>{{font.name}}</button>
+        {{/each}}
+      </div>
+    {{/if}}
+
+    {{#if (eq-str panel "size")}}
+      <div class="bb-panel-title">Text size</div>
+      <div class="bb-choices">
+        {{#each sizes as |size|}}
+          <button type="button" class="bb-choice" style="{{size.style}}" {{action "insertSize" size.level}}>{{size.label}}</button>
+        {{/each}}
+      </div>
+    {{/if}}
+
+    {{#if (eq-str panel "align")}}
+      <div class="bb-panel-title">Alignment</div>
+      <div class="bb-choices">
+        <button type="button" class="bb-choice" {{action "insertAlign" "LEFT"}}>{{fa-icon "align-left"}} Left</button>
+        <button type="button" class="bb-choice" {{action "insertAlign" "CENTER"}}>{{fa-icon "align-center"}} Centre</button>
+        <button type="button" class="bb-choice" {{action "insertAlign" "RIGHT"}}>{{fa-icon "align-right"}} Right</button>
+        <button type="button" class="bb-choice" {{action "insertAlign" "JUSTIFY"}}>{{fa-icon "align-justify"}} Justify</button>
+      </div>
+    {{/if}}
+
+    {{#if (eq-str panel "heading")}}
+      <div class="bb-panel-title">Heading</div>
+      <div class="bb-choices">
+        <button type="button" class="bb-choice bb-choice-h1" {{action "insertHeading" 1}}>Heading 1</button>
+        <button type="button" class="bb-choice bb-choice-h2" {{action "insertHeading" 2}}>Heading 2</button>
+        <button type="button" class="bb-choice bb-choice-h3" {{action "insertHeading" 3}}>Heading 3</button>
+      </div>
+    {{/if}}
+
+    {{#if (eq-str panel "link")}}
+      <div class="bb-panel-title">Link</div>
+      <form class="bb-form" {{action "insertLink" on="submit"}}>
+        <label>Text {{input value=linkText class="form-control input-sm" placeholder="What the link says"}}</label>
+        {{#unless linkFake}}
+          <label>Address {{input value=linkUrl class="form-control input-sm" placeholder="https://"}}</label>
+        {{/unless}}
+        <label class="bb-check">{{input type="checkbox" checked=linkFake}} Fake link: looks like a link, goes nowhere</label>
+        <button type="submit" class="btn btn-primary btn-xs">Insert link</button>
+      </form>
+    {{/if}}
+
+    {{#if (eq-str panel "img")}}
+      <div class="bb-panel-title">Image</div>
+      <form class="bb-form" {{action "insertImage" on="submit"}}>
+        <label>Image address {{input value=imageUrl class="form-control input-sm" placeholder="https://…/picture.png"}}</label>
+        <button type="submit" class="btn btn-primary btn-xs">Insert image</button>
+      </form>
+    {{/if}}
+
+    {{#if (eq-str panel "media")}}
+      <div class="bb-panel-title">YouTube video</div>
+      <form class="bb-form" {{action "insertMedia" on="submit"}}>
+        <label>Video link {{input value=mediaUrl class="form-control input-sm" placeholder="https://www.youtube.com/watch?v=…"}}</label>
+        {{#if mediaError}}<div class="bb-panel-error">That doesn't look like a YouTube link.</div>{{/if}}
+        <button type="submit" class="btn btn-primary btn-xs">Insert video</button>
+      </form>
+    {{/if}}
+
+    {{#if (eq-str panel "quote")}}
+      <div class="bb-panel-title">Quote</div>
+      <form class="bb-form" {{action "insertQuote" on="submit"}}>
+        <label>Who said it {{input value=quoteAuthor class="form-control input-sm" placeholder="Optional, e.g. Bagrat"}}</label>
+        <button type="submit" class="btn btn-primary btn-xs">Quote the selection</button>
+      </form>
+    {{/if}}
+
+    {{#if (eq-str panel "spoiler")}}
+      <div class="bb-panel-title">Spoiler</div>
+      <form class="bb-form" {{action "insertSpoiler" on="submit"}}>
+        <label>Title {{input value=spoilerTitle class="form-control input-sm" placeholder="Optional"}}</label>
+        <button type="submit" class="btn btn-primary btn-xs">Hide the selection in a spoiler</button>
+      </form>
+    {{/if}}
+  </div>
+{{/if}}
+
+{{textarea
   class="form-control post-area"
   rows=5
   value=postContent
