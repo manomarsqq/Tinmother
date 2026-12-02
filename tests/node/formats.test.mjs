@@ -642,3 +642,14 @@ test('AO3: a profile picture is only in the work skin, so hiding the style remov
     });
   });
 });
+
+test('a fake mention ([URL=#]@Name) looks like a link and goes nowhere, everywhere', function () {
+  assert.equal(bbcodeToHtml('[URL=#]@Glory Girl[/URL] said', 'xf'), '<a class="bb-fakelink">@Glory Girl</a> said');
+  var snap = snapshot(1);
+  snap.threads[0].op.content = 'Ask [URL=#]@Tin_Mother[/URL].';
+  var html = ao3Html(snap, { bbToHtml: bbcodeToHtml });
+  assert.ok(html.includes('Ask <a class="fm-fakelink">@Tin_Mother</a>.'));
+  assert.doesNotMatch(html, /href="#"/);
+  // The forum outputs keep the BBCode as written.
+  assert.ok(forumBBCode(snap).includes('[URL=#]@Tin_Mother[/URL]'));
+});

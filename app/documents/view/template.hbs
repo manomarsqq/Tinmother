@@ -329,6 +329,7 @@
             {{post-editor
               post=thread.firstPost
               postContent=thread.firstPost.content
+              members=model.interludeUsers
               onChange="setPostConent"}}
 
             {{#unless thread.isPrivate}}
@@ -412,6 +413,7 @@
                 {{post-editor
                   post=post
                   postContent=post.content
+                  members=model.interludeUsers
                   onChange="setPostConent"}}
               {{/sortable-item}}
             {{/each}}

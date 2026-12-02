@@ -74,6 +74,21 @@
       </form>
     {{/if}}
 
+    {{#if (eq-str panel "mention")}}
+      <div class="bb-panel-title">Mention <span class="bb-panel-hint">looks like an @mention, notifies nobody on the forum</span></div>
+      {{#if memberNames.length}}
+        <div class="bb-choices bb-mention-choices">
+          {{#each memberNames as |name|}}
+            <button type="button" class="bb-choice" {{action "insertMention" name}}>@{{name}}</button>
+          {{/each}}
+        </div>
+      {{/if}}
+      <form class="bb-form" {{action "insertMention" on="submit"}}>
+        <label>Or another name {{input value=mentionName class="form-control input-sm" placeholder="e.g. Glory Girl"}}</label>
+        <button type="submit" class="btn btn-primary btn-xs">Insert mention</button>
+      </form>
+    {{/if}}
+
     {{#if (eq-str panel "img")}}
       <div class="bb-panel-title">Image</div>
       <form class="bb-form" {{action "insertImage" on="submit"}}>

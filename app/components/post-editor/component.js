@@ -19,6 +19,7 @@ var TOOL_GROUPS = [
   ],
   [
     { key: 'link', icon: 'link', title: 'Link, or a fake link', panel: true },
+    { key: 'mention', icon: 'at', title: 'Mention (fake: looks like one, notifies nobody)', panel: true },
     { key: 'img', icon: 'picture-o', title: 'Image', panel: true },
     { key: 'media', icon: 'youtube-play', title: 'YouTube video', panel: true }
   ],
@@ -114,6 +115,20 @@ export default Ember.Component.extend({
   mediaError: false,
   quoteAuthor: '',
   spoilerTitle: '',
+  mentionName: '',
+
+  // The people in this interlude, for one-click mentions (in the order they
+  // appear; anyone else can be typed in).
+  members: null,
+  memberNames: Ember.computed('members.@each.name', function () {
+    var seen = {};
+    return (this.get('members') || []).map(function (user) { return user.get('name'); })
+      .filter(function (name) {
+        if (!name || seen[name]) { return false; }
+        seen[name] = true;
+        return true;
+      });
+  }),
 
   textarea: function () {
     return this.$('textarea')[0];
@@ -198,6 +213,9 @@ export default Ember.Component.extend({
         }
         var ta = this.textarea();
         this.set('savedSelection', [ta.selectionStart, ta.selectionEnd]);
+        if (key === 'mention') {
+          this.set('mentionName', optionValue(ta.value.slice(ta.selectionStart, ta.selectionEnd)).replace(/^@+/, ''));
+        }
         if (key === 'link') {
           var text = ta.value.slice(ta.selectionStart, ta.selectionEnd);
           var looksLikeUrl = /^(https?:\/\/|www\.)\S+$/i.test(text.trim());
@@ -267,6 +285,17 @@ export default Ember.Component.extend({
       }
       var open = '[URL=' + (/[\s\]]/.test(url) ? '"' + url.replace(/"/g, '') + '"' : url) + ']';
       this.replaceSelection(open + text + '[/URL]', open.length, open.length + text.length);
+    },
+
+    // A real mention ([USER=id], or a typed @Name, which XenForo links when you
+    // post) notifies whoever has that name on the forum. Inside a link tag
+    // XenForo leaves it alone, and [URL=#] goes nowhere, so this looks like a
+    // mention and notifies nobody.
+    insertMention: function (name) {
+      name = optionValue(typeof name === 'string' ? name : this.get('mentionName')).replace(/^@+/, '').replace(/\s+/g, ' ');
+      if (!name) { return; }
+      this.replaceSelection('[URL=#]@' + name + '[/URL]');
+      this.set('mentionName', '');
     },
 
     insertImage: function () {

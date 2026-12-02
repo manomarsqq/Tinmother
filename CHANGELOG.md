@@ -1,5 +1,10 @@
 # Myrddin Changelog
 
+### Myrddin 0.7.1
+- Fake mention button on the post toolbar: pick someone from the interlude or
+  type a name. It looks like an @mention on the forum and on AO3, and
+  notifies nobody.
+
 ### Myrddin 0.7.0
 - Profile pictures: paste an image link under any member's tags. Forum BBCode
   uses it as the avatar. On AO3 the work skin draws it over the member's letter

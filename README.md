@@ -126,6 +126,10 @@ forums use, so you can also type the tags yourself:
 - Font (the forum editor's eight) and text size 1–7
 - Links, and **fake links**: they look like links and go nowhere
   (`[URL=#]`, which XenForo turns into a link to the top of the page)
+- **Fake mentions**: pick someone from the interlude or type any name. It
+  writes `[URL=#]@Name[/URL]`, which looks like an @mention but notifies
+  nobody. A real mention, or a plain `@Name` (XenForo links that when you
+  post), would notify a real member with that name.
 - Images, YouTube videos, alignment, bulleted and numbered lists, indents
 - Quotes with a name, spoilers with a title, inline spoilers, code blocks,
   inline code, headings, tables and horizontal lines

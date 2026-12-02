@@ -21,6 +21,25 @@ export default DS.Model.extend({
     return !format || format === 'classic';
   }),
 
+  // Everyone in this interlude: the interlude user, then whoever posts, in
+  // order of appearance. For the editor's mention list.
+  interludeUsers: Ember.computed('user', 'threads.@each.outputSignature', function() {
+    var seen = {};
+    var users = [];
+    var add = function(user) {
+      if (user && user.get('id') && !seen[user.get('id')]) {
+        seen[user.get('id')] = true;
+        users.push(user);
+      }
+    };
+    add(this.get('user'));
+    (this.get('threads') || []).forEach(function(thread) {
+      add(thread.get('firstPost.user'));
+      (thread.get('posts') || []).forEach(function(post) { add(post.get('user')); });
+    });
+    return users;
+  }),
+
   // See user.outputSignature.
   outputSignature: Ember.computed('title', 'postsPerPage', 'forumName', 'user.outputSignature',
       'threads.@each.outputSignature', function() {
