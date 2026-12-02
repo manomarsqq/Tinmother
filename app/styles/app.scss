@@ -188,6 +188,22 @@ a.highlight {
   resize:vertical;
 }
 
+// Profile picture link under a member's tags (user-avatar-input).
+.user-avatar-input {
+  margin-top: 6px;
+
+  .avatar-thumb {
+    width: 34px;
+    padding: 0;
+    overflow: hidden;
+
+    img { display: block; width: 32px; height: 28px; object-fit: cover; }
+  }
+
+  .avatar-note { margin-top: 4px; font-size: 12px; opacity: 0.85; }
+  .avatar-note-bad { color: #c9302c; opacity: 1; }
+}
+
 // ---------------------------------------------------------------------------
 // Post editor toolbar (post-editor component), laid out like XenForo's.
 

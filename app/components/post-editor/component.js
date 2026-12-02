@@ -79,12 +79,30 @@ export default Ember.Component.extend({
   postContent: null,
   panel: null,
   toolGroups: TOOL_GROUPS,
-  fonts: EDITOR_FONTS,
-  sizes: SIZES.map(function (s) { return { level: s.level, label: s.label, style: 'font-size: ' + s.px + 'px' }; }),
+  // Fixed values from this file, so safe to bind as styles.
+  fonts: EDITOR_FONTS.map(function (f) {
+    return { name: f.name, style: Ember.String.htmlSafe('font-family: ' + f.stack) };
+  }),
+  sizes: SIZES.map(function (s) {
+    return { level: s.level, label: s.label, style: Ember.String.htmlSafe('font-size: ' + s.px + 'px') };
+  }),
   colors: EDITOR_COLORS.map(function (rgb) {
     var css = 'rgb(' + rgb.join(', ') + ')';
-    return { css: css, style: 'background-color: ' + css };
+    return { css: css, style: Ember.String.htmlSafe('background-color: ' + css) };
   }),
+
+  // Saves a moment after typing stops, as well as when the box loses focus,
+  // so closing the tab mid-sentence doesn't lose the last edits.
+  autosave: Ember.observer('postContent', function () {
+    Ember.run.debounce(this, this.saveContent, 700);
+  }),
+
+  saveContent: function () {
+    if (this.get('isDestroyed') || this.get('isDestroying') || !this.get('post')) { return; }
+    if (this.get('post.content') !== this.get('postContent') || this.get('post.isDirty')) {
+      this.sendAction('onChange', this.get('post'), this.get('postContent'));
+    }
+  },
   customColor: '#e25041',
 
   // Panel fields.

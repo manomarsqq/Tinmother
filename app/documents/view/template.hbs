@@ -200,6 +200,7 @@
               selectTag="addTagToUser"
               createTag="createTag"
               param=model.user.id}}
+            {{user-avatar-input user=model.user setAvatar="setUserAvatar"}}
           {{/if}}
         </div>
 
@@ -309,6 +310,7 @@
                 selectTag="addTagToUser"
                 createTag="createTag"
                 param=thread.firstPost.user.id}}
+              {{user-avatar-input user=thread.firstPost.user setAvatar="setUserAvatar"}}
             {{/if}}
 
             <hr class="thin"/>
@@ -391,6 +393,7 @@
                     selectTag="addTagToUser"
                     createTag="createTag"
                     param=post.user.id}}
+                  {{user-avatar-input user=post.user setAvatar="setUserAvatar"}}
                 {{/if}}
 
                 <hr class="thin"/>

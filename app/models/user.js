@@ -7,13 +7,15 @@ export default DS.Model.extend({
   posts: DS.hasMany('post'),
   threads: DS.hasMany('headpost'),
   tags: DS.hasMany('tag'),
+  // A link to the member's own profile picture (optional).
+  avatarUrl: DS.attr('string'),
 
   // Changes whenever anything that shows up in the forum/AO3 output changes.
   // Used by the interlude-output component to know when to regenerate.
-  outputSignature: Ember.computed('name', 'tags.@each.name', function() {
+  outputSignature: Ember.computed('name', 'avatarUrl', 'tags.@each.name', function() {
     var tags = (this.get('tags') || []).map(function(tag) {
       return tag.get('id') + ':' + tag.get('name');
     });
-    return [this.get('id'), this.get('name')].concat(tags).join('|');
+    return [this.get('id'), this.get('name'), this.get('avatarUrl') || ''].concat(tags).join('|');
   })
 });

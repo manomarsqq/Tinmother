@@ -100,6 +100,21 @@ work skin rebuilds the forum from it:
 
 The preview's **Hide creator's style** button shows what those readers see.
 
+### Profile pictures
+
+Under each member's tags there's a **profile picture link**. Paste a link to an
+image and that member uses it as their avatar:
+- **Forum BBCode** shows it in place of the generated avatar. Any image link
+  works.
+- **AO3** draws it from the work skin, over the member's coloured letter. When a
+  reader hides the creator's style, and in every AO3 download, there's no work
+  skin, so the picture disappears and the letter shows. The link itself is
+  never in the chapter text. AO3 only loads skin images from plain links
+  ending in `.jpg`, `.jpeg`, `.png` or `.gif`, with nothing after them (no
+  `?…`), on an ordinary domain. The app says when a link won't work on AO3.
+  Since the skin carries the pictures, give each work with pictures its own
+  skin, and paste it again after changing one.
+
 ### Formatting posts
 
 Every post box has a toolbar like the editor on SpaceBattles, Sufficient

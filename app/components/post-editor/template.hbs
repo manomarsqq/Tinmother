@@ -16,7 +16,7 @@
       <div class="bb-panel-title">Text colour <span class="bb-panel-hint">the forum editor's palette</span></div>
       <div class="bb-swatches">
         {{#each colors as |color|}}
-          <button type="button" class="bb-swatch" style="{{color.style}}" title="{{color.css}}" {{action "insertColor" color.css}}></button>
+          <button type="button" class="bb-swatch" style={{color.style}} title="{{color.css}}" {{action "insertColor" color.css}}></button>
         {{/each}}
       </div>
       <div class="bb-panel-row">
@@ -29,7 +29,7 @@
       <div class="bb-panel-title">Font</div>
       <div class="bb-choices">
         {{#each fonts as |font|}}
-          <button type="button" class="bb-choice" style="font-family: {{font.stack}}" {{action "insertFont" font.name}}>{{font.name}}</button>
+          <button type="button" class="bb-choice" style={{font.style}} {{action "insertFont" font.name}}>{{font.name}}</button>
         {{/each}}
       </div>
     {{/if}}
@@ -38,7 +38,7 @@
       <div class="bb-panel-title">Text size</div>
       <div class="bb-choices">
         {{#each sizes as |size|}}
-          <button type="button" class="bb-choice" style="{{size.style}}" {{action "insertSize" size.level}}>{{size.label}}</button>
+          <button type="button" class="bb-choice" style={{size.style}} {{action "insertSize" size.level}}>{{size.label}}</button>
         {{/each}}
       </div>
     {{/if}}

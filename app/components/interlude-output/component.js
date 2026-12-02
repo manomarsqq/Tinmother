@@ -15,6 +15,7 @@ function plainUser(user) {
   return {
     id: user.get('id'),
     name: user.get('name'),
+    avatarUrl: user.get('avatarUrl') || '',
     tags: toArray(user.get('tags')).map(function(tag) {
       return { id: tag.get('id'), name: tag.get('name') };
     })
@@ -112,8 +113,9 @@ export default Ember.Component.extend({
     return Ember.String.htmlSafe(html);
   }),
 
-  workSkin: Ember.computed('theme', function() {
-    return workSkinCss(this.get('theme'));
+  // Includes this interlude's profile pictures, so it changes when they do.
+  workSkin: Ember.computed('theme', 'snapshot', function() {
+    return workSkinCss(this.get('theme'), this.get('snapshot'));
   }),
 
   // Both previews' theme colours: the AO3 work skin (scoped the way AO3 scopes
@@ -123,7 +125,15 @@ export default Ember.Component.extend({
     return skin + xfPreviewCss(this.get('theme'));
   }),
 
+  // Scheduled rather than run straight from the observer: the skin depends on
+  // the snapshot, and reading that while Ember is still passing an edit along
+  // the models' signatures can cache an out-of-date one.
   updatePreviewSkin: Ember.on('didInsertElement', Ember.observer('previewCss', function() {
+    Ember.run.scheduleOnce('afterRender', this, this.writePreviewSkin);
+  })),
+
+  writePreviewSkin: function() {
+    if (this.get('isDestroyed') || this.get('isDestroying')) { return; }
     var style = document.getElementById(PREVIEW_STYLE_ID);
     if (!style) {
       style = document.createElement('style');
@@ -131,7 +141,7 @@ export default Ember.Component.extend({
       document.getElementsByTagName('head')[0].appendChild(style);
     }
     style.textContent = this.get('previewCss');
-  })),
+  },
 
   removePreviewSkin: Ember.on('willDestroyElement', function() {
     var style = document.getElementById(PREVIEW_STYLE_ID);

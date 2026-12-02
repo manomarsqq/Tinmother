@@ -372,6 +372,37 @@ export function avatarUrl(name, style) {
   return url;
 }
 
+// A member's own profile picture, from the editor. Any web address works for
+// the forum; AO3 is stricter (see ao3ImageUrl).
+export function customAvatarUrl(user) {
+  var url = String((user && user.avatarUrl) || '').trim();
+  return /^https?:\/\/[^\s\[\]"]+$/i.test(url) ? url : null;
+}
+
+// AO3 only lets a work skin load an image from a plain address on a domain it
+// knows, ending in .jpg, .jpeg, .png or .gif, with no query string
+// (URL_FUNCTION_REGEX in otwarchive's lib/css_cleaner.rb).
+var AO3_TLDS = ('ac ad ae aero af ag ai al am an ao aq ar arpa as asia at au aw ax az ba bb bd be bf bg bh bi biz bj bm bn ' +
+  'bo br bs bt bv bw by bz ca cat cc cd cf cg ch ci ck cl cm cn co com coop cr cu cv cx cy cz de dj dk dm do dz ec edu ee ' +
+  'eg er es et eu fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gov gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il ' +
+  'im in info int io iq ir is it je jm jo jobs jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc ' +
+  'md me mg mh mil mk ml mm mn mo mobi mp mq mr ms mt mu museum mv mw mx my mz na name nc ne net nf ng ni nl no np nr nu nz ' +
+  'om org pa pe pf pg ph pk pl pm pn pr pro ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl sm sn so sr st ' +
+  'su sv sy sz tc td tel tf tg th tj tk tl tm tn to tp tr travel tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ' +
+  'xn xxx ye yt za zm zw').split(' ');
+var AO3_IMAGE_URL = new RegExp('^https?://\\w[\\w\\-.]+\\.(' + AO3_TLDS.join('|') + ')/[\\w\\-./]*[\\w\\-]\\.(jpg|jpeg|png|gif)$');
+
+export function ao3ImageUrl(url) {
+  url = String(url || '').trim();
+  return AO3_IMAGE_URL.test(url) ? url : null;
+}
+
+// The work skin class that draws a member's picture over their letter avatar.
+export function ao3AvatarClass(user) {
+  var url = ao3ImageUrl(user && user.avatarUrl);
+  return url ? 'fm-avi-' + hashString(url).toString(36) : null;
+}
+
 // Staff and banned users get their names coloured, like forum user groups.
 function userKind(user) {
   var kind = null;
@@ -427,8 +458,8 @@ function bbName(user) {
   return name;
 }
 
-function bbAvatar(name, style, px) {
-  var url = avatarUrl(name, style);
+function bbAvatar(name, style, px, user) {
+  var url = customAvatarUrl(user) || avatarUrl(name, style);
   if (url) {
     return '[IMG width="' + px + 'px"]' + url + '[/IMG]';
   }
@@ -467,7 +498,7 @@ function bbPostRows(entry, thread, options) {
   if (options.layout === 'stacked') {
     // Header bar: avatar, name and titles. Content below.
     out.push('[TR]');
-    out.push('[TH][LEFT]' + bbAvatar(name, options.avatars, 40) + ' [B]' + bbName(post.user) + '[/B]' +
+    out.push('[TH][LEFT]' + bbAvatar(name, options.avatars, 40, post.user) + ' [B]' + bbName(post.user) + '[/B]' +
       (tags.length ? '   [SIZE=2]' + tags.join('  ·  ') + '[/SIZE]' : '') + '[/LEFT][/TH]');
     out.push('[/TR]');
     out.push('[TR]');
@@ -480,7 +511,7 @@ function bbPostRows(entry, thread, options) {
     out.push('[TH][RIGHT][SIZE=2]#' + entry.number + '[/SIZE][/RIGHT][/TH]');
     out.push('[/TR]');
     out.push('[TR]');
-    out.push('[TD][CENTER]' + bbAvatar(name, options.avatars, 64) + '\n' +
+    out.push('[TD][CENTER]' + bbAvatar(name, options.avatars, 64, post.user) + '\n' +
       '[B]' + bbName(post.user) + '[/B]' +
       (tags.length ? '\n[SIZE=2]' + tags.join('\n') + '[/SIZE]' : '') + '[/CENTER][/TD]');
     out.push('[TD]' + content + '[/TD]');
@@ -706,7 +737,11 @@ function htmlPost(post, o, bbToHtml) {
     (post.content ? '<p>' + escapeHtml(post.content).replace(/\r?\n/g, '<br />') + '</p>' : ''));
   var nameHtml = '<strong class="fm-name">' + (o.reply ? classicOnly('►') : '') + escapeHtml(name) +
     classicOnly(o.pm ? ':' : ' ') + '</strong>';
-  var user = '<span class="fm-user"><span class="fm-avatar fm-av' + avatarIndex(name) + '">' + glyphs(initial(name)) + '</span>' +
+  // With a profile picture the skin draws it over the letter. The span stays
+  // empty, so without the skin nothing of it shows.
+  var avatarImage = ao3AvatarClass(post.user);
+  var user = '<span class="fm-user"><span class="fm-avatar fm-av' + avatarIndex(name) +
+    (avatarImage ? ' fm-avimg ' + avatarImage : '') + '">' + glyphs(initial(name)) + '</span>' +
     [nameHtml].concat(o.pm ? [] : htmlBanners(post.user, o.isOp)).join(' ') + '</span>';
   var num = '<span class="fm-num">' + glyphs(o.number) + '</span>';
   var lead;
@@ -816,7 +851,26 @@ export function ao3Html(snapshot, options) {
 
 // The work skin. Paste it into AO3 > Skins > Create Work Skin, then pick that
 // skin on the work. AO3 prefixes every selector with #workskin by itself.
-export function workSkinCss(themeName) {
+// Every AO3-usable profile picture in a snapshot, once each.
+function avatarPictures(snapshot) {
+  var seen = {};
+  var out = [];
+  var add = function (user) {
+    var url = ao3ImageUrl(user && user.avatarUrl);
+    if (url && !seen[url]) { seen[url] = true; out.push(url); }
+  };
+  if (!snapshot) { return out; }
+  add(snapshot.perspective);
+  (snapshot.threads || []).forEach(function (thread) {
+    add(thread.op && thread.op.user);
+    (thread.replies || []).forEach(function (post) { add(post.user); });
+  });
+  return out;
+}
+
+// `snapshot` is optional: with it, the skin also draws that interlude's
+// profile pictures.
+export function workSkinCss(themeName, snapshot) {
   var t = THEMES[themeName] || THEMES[DEFAULT_THEME];
   var sans = '"Segoe UI", "Helvetica Neue", Roboto, Arial, sans-serif';
   var rules = [];
@@ -969,6 +1023,18 @@ export function workSkinCss(themeName) {
   });
   '0123456789'.split('').forEach(function (ch) { glyphRule('fm-g-' + ch, ch); });
   Object.keys(GLYPH_PUNCT).forEach(function (ch) { glyphRule('fm-g-' + GLYPH_PUNCT[ch], ch); });
+
+  // Members' profile pictures, for this interlude only. AO3 leaves the work
+  // skin out when a reader hides the creator's style and in every download,
+  // so then the pictures go and the letter avatars stay.
+  var pictures = avatarPictures(snapshot);
+  if (pictures.length) {
+    rule('.fm-avimg', ['background-size: cover', 'background-position: center']);
+    rule('.fm-avimg span', ['display: none']);
+    pictures.forEach(function (url) {
+      rule('.' + ao3AvatarClass({ avatarUrl: url }), ['background-image: url(' + url + ')']);
+    });
+  }
 
   return rules.join('\n\n') + '\n';
 }

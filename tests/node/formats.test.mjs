@@ -5,7 +5,8 @@ import { bbcodeToHtml, quoteAuthor } from '../../app/utils/bbcode.js';
 import {
   forumBBCode, ao3Html, workSkinCss, xfPreviewCss, threadLayout, pageList, numToWord, THEMES, avatarUrl,
   pmParticipants, pmHeadline, classicPageList, glyphs, avatarIndex,
-  EDITOR_COLORS, EDITOR_FONTS, AO3_PALETTE, ao3ColorClass, ao3FontClass, parseColor
+  EDITOR_COLORS, EDITOR_FONTS, AO3_PALETTE, ao3ColorClass, ao3FontClass, parseColor,
+  ao3ImageUrl, ao3AvatarClass, customAvatarUrl
 } from '../../app/utils/forum-format.js';
 
 var bagrat = { id: '1', name: 'Bagrat', tags: [{ id: '1', name: 'Veteran Member' }, { id: '18', name: 'Moderator' }] };
@@ -587,4 +588,57 @@ test('AO3 output keeps forum formatting: colour, font, size, fake links, real li
   assert.ok(html.includes('<a href="https://example.com">real</a>'));
   assert.ok(html.includes('<s>gone</s> <sup>up</sup>'));
   assert.doesNotMatch(html, /style=/);
+});
+
+// --- Profile pictures --------------------------------------------------------
+
+test('AO3 image links: what its work skins accept', function () {
+  ['https://i.imgur.com/abc123.png', 'http://example.com/a/b-c_d.jpeg', 'https://cdn.example.co.uk/x.gif'].forEach(function (url) {
+    assert.equal(ao3ImageUrl(url), url, url);
+  });
+  ['https://i.imgur.com/abc123.png?x=1', 'https://example.com/pic.webp', 'https://files.catbox.moe/a.png',
+    'https://example.com/a.PNG', 'https://example.com/my pic.png', 'javascript:alert(1)', ''].forEach(function (url) {
+    assert.equal(ao3ImageUrl(url), null, url);
+  });
+  assert.equal(customAvatarUrl({ avatarUrl: ' https://cdn.discordapp.com/a.png?ex=1 ' }), 'https://cdn.discordapp.com/a.png?ex=1');
+  assert.equal(customAvatarUrl({ avatarUrl: 'not a link' }), null);
+});
+
+function withPicture(snap, url) {
+  snap.threads[0].op.user = Object.assign({}, snap.threads[0].op.user, { avatarUrl: url });
+  return snap;
+}
+
+test('Forum BBCode uses a member\'s own picture as their avatar', function () {
+  ['sidebar', 'stacked'].forEach(function (layout) {
+    var out = forumBBCode(withPicture(snapshot(0), 'https://i.imgur.com/abc123.png?x=1'), { layout: layout });
+    assert.match(out, /\[IMG width="\d+px"\]https:\/\/i\.imgur\.com\/abc123\.png\?x=1\[\/IMG\]/, layout);
+  });
+});
+
+test('AO3: a profile picture is only in the work skin, so hiding the style removes it', function () {
+  var url = 'https://i.imgur.com/abc123.png';
+  var plain = snapshot(1);
+  var pictured = withPicture(snapshot(1), url);
+  var html = ao3Html(pictured, { bbToHtml: bbcodeToHtml });
+  var cls = ao3AvatarClass({ avatarUrl: url });
+  assert.ok(html.includes('fm-avatar fm-av' + avatarIndex('Bagrat') + ' fm-avimg ' + cls + '"><span class="fm-g-ub"></span></span>'));
+  assert.ok(!html.includes(url), 'the link is not in the chapter text');
+  assert.equal(hiddenView(html), hiddenView(ao3Html(plain, { bbToHtml: bbcodeToHtml })));
+
+  var css = workSkinCss('midnight', pictured);
+  assert.ok(css.includes('.' + cls + ' {\n  background-image: url(' + url + ');\n}'));
+  assert.ok(css.includes('.fm-avimg span {\n  display: none;\n}'));
+  assert.ok(!workSkinCss('midnight', plain).includes('url('), 'no pictures, no url()');
+  // A link AO3 won't load stays out of the skin, and the letter shows.
+  var refused = withPicture(snapshot(1), 'https://example.com/pic.webp');
+  assert.ok(!workSkinCss('midnight', refused).includes('url('));
+  assert.ok(!ao3Html(refused).includes('fm-avimg'));
+  // css_parser: url(...) keeps its brackets in one declaration.
+  (css.match(/\{[^}]*\}/g) || []).forEach(function (body) {
+    body.slice(1, -1).split(';').forEach(function (decl) {
+      var open = decl.indexOf('(');
+      assert.ok(open === -1 || decl.indexOf(')', open) !== -1, decl);
+    });
+  });
 });

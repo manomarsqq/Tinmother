@@ -174,6 +174,11 @@ export default Ember.Route.extend({
       });
     },
 
+    setUserAvatar: function(user, url) {
+      user.set('avatarUrl', url || null);
+      user.save();
+    },
+
     removeTagFromUser: function(id, tag) {
       var store=this.store;
 

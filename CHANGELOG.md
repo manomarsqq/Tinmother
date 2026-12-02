@@ -1,5 +1,14 @@
 # Myrddin Changelog
 
+### Myrddin 0.7.0
+- Profile pictures: paste an image link under any member's tags. Forum BBCode
+  uses it as the avatar. On AO3 the work skin draws it over the member's letter
+  avatar, so it disappears when readers hide the creator's style and in AO3
+  downloads. The app warns when AO3 won't accept a link.
+- Post text now also saves a moment after you stop typing, not only when you
+  click out of the box.
+- Fix the AO3 preview sometimes missing an edit until the next one.
+
 ### Myrddin 0.6.0
 - Formatting toolbar on every post, like the XenForo editor on SpaceBattles,
   Sufficient Velocity and Questionable Questing: bold, italic, underline,

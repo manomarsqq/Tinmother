@@ -1,0 +1,27 @@
+<div class="input-group input-group-sm">
+  <span class="input-group-addon avatar-thumb" title="Profile picture">
+    {{#if previewUrl}}
+      <img src="{{previewUrl}}" alt="" />
+    {{else}}
+      {{fa-icon "picture-o"}}
+    {{/if}}
+  </span>
+  {{input
+    type="text"
+    class="form-control"
+    value=value
+    placeholder="Profile picture link (optional), e.g. https://i.imgur.com/abc123.png"
+    focus-out="save"
+    enter="save"}}
+  {{#if value}}
+    <span class="input-group-btn">
+      <button type="button" class="btn btn-default" title="Remove the profile picture" {{action "clear"}}>{{fa-icon "times"}}</button>
+    </span>
+  {{/if}}
+</div>
+{{#if invalid}}
+  <div class="avatar-note avatar-note-bad">That isn't a web address. Paste a link starting with https://.</div>
+{{else if notForAo3}}
+  <div class="avatar-note">Forum BBCode will use this picture, but AO3 won't. AO3 only loads links that end in .jpg, .jpeg, .png or .gif, with nothing after that (no ?…), on an ordinary domain. AO3 shows the coloured letter instead.</div>
+{{/if}}
+{{yield}}
