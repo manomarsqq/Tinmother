@@ -1,4 +1,10 @@
-# Myrddin Changelog
+# Tinmother Changelog
+
+Tinmother was called Myrddin until 0.8.0; the older entries keep that name.
+
+### Tinmother 0.8.0
+- Myrddin is now Tinmother, at https://manomarsqq.github.io/Tinmother/.
+  Interludes saved in your browser carry over.
 
 ### Myrddin 0.7.1
 - Fake mention button on the post toolbar: pick someone from the interlude or

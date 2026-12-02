@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Myrddin with its 2015 toolchain (ember-cli 0.2.7) on a modern machine.
+# Builds Tinmother with its 2015 toolchain (ember-cli 0.2.7) on a modern machine.
 #
 # Needs:
 #   - a modern Node/npm on PATH (for installing packages)

@@ -1,5 +1,6 @@
 import Ember from 'ember';
 
+// Kept from when the app was called Myrddin, so the saved choice survives.
 var STORAGE_KEY = 'myrddin-dark-mode';
 
 function readSaved() {
@@ -13,7 +14,7 @@ function readSaved() {
   return null;
 }
 
-// Navbar button that switches Myrddin's editor between light and dark.
+// Navbar button that switches Tinmother's editor between light and dark.
 // Until you click it, it follows the system's light/dark setting.
 export default Ember.Component.extend({
   tagName: 'div',

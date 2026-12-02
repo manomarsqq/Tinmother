@@ -1,8 +1,11 @@
-# Mryddin
+# Tinmother
 
 A PHO interlude generating wizard written with Ember.js!
 
-[Check it out!](https://ujamer.github.io/myrddin/)
+[Check it out!](https://manomarsqq.github.io/Tinmother/)
+
+Tinmother is a fork of [Myrddin](https://github.com/ujamer/myrddin) by ujamer, which it
+was called until version 0.8.0.
 
 ###Features:
 - Contains 72 default users from Worm canon.
