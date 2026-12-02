@@ -103,6 +103,22 @@ work skin rebuilds the forum from it:
 
 The preview's **Hide creator's style** button shows what those readers see.
 
+**Fiction.live.** HTML for a fiction.live chapter: in the chapter editor,
+switch to **Source** view and paste it. The forum look is written into each
+element's own style, so there's no skin to set up, and avatars and profile
+pictures load as normal images. Under **Thread Pages**:
+- **Page buttons** shows one page of a long thread at a time, with page
+  buttons made from fiction.live's scripting ("Kascode"). Turn on Scripting in
+  the story's settings. As the author you always see the raw `{…}` code;
+  readers see the buttons, so check it in a private window.
+- **All pages** shows every page one after another and needs no scripting.
+
+Fiction.live's editor rewrites pasted styles, so the output avoids what it
+breaks: lines down one side of a box are inset box-shadows (a one-sided border
+makes it drop the whole style), text wrapping uses `overflow-wrap` (it turns
+`word-wrap` into code), and spoilers use fiction.live's own `<spoiler>`
+(it drops `<summary>`).
+
 ### Profile pictures
 
 Under each member's tags there's a **profile picture link**. Paste a link to an

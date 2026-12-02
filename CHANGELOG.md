@@ -2,6 +2,14 @@
 
 Tinmother was called Myrddin until 0.8.0; the older entries keep that name.
 
+### Tinmother 0.9.0
+- New output format: **Fiction.live**. One paste into the chapter editor's
+  Source view, with the forum look built in, real avatar images and the
+  usual themes. **Thread Pages** chooses between page buttons (one page at a
+  time, using fiction.live's scripting) and every page at once.
+- Tested on fiction.live: both versions went through its editor and were
+  stored with their styles intact.
+
 ### Tinmother 0.8.0
 - Myrddin is now Tinmother, at https://manomarsqq.github.io/Tinmother/.
   Interludes saved in your browser carry over.

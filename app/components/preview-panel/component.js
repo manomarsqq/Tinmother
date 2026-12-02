@@ -12,6 +12,8 @@ export default Ember.Component.extend({
 				return output ? 'Forum BBCode Output' : 'Forum Preview (approximate)';
 			case 'ao3':
 				return output ? 'AO3 Work Skin + HTML' : 'AO3 Preview';
+			case 'fictionlive':
+				return output ? 'Fiction.live HTML' : 'Fiction.live Preview';
 			default:
 				return output ? 'BBCode Output' : 'Forum Preview';
 		}

@@ -8,13 +8,17 @@ export default DS.Model.extend({
   postsPerPage: DS.attr('number'),
 
   // 'classic' (the original PHO BBCode), 'forum' (XenForo BBCode for
-  // SpaceBattles/SV/QQ) or 'ao3' (HTML + work skin).
+  // SpaceBattles/SV/QQ), 'ao3' (HTML + work skin) or 'fictionlive' (HTML
+  // with inline styles for fiction.live).
   outputFormat: DS.attr('string', { defaultValue: 'classic' }),
   forumName: DS.attr('string', { defaultValue: 'Parahumans Online' }),
   forumTheme: DS.attr('string', { defaultValue: 'midnight' }),
   bbLayout: DS.attr('string', { defaultValue: 'sidebar' }),
   // 'initials', 'identicon', 'thumbs' (cartoon) or 'letter' (text only).
   avatarStyle: DS.attr('string', { defaultValue: 'initials' }),
+  // Fiction.live: 'buttons' (one page at a time, with scripting page
+  // buttons) or 'all' (every page, no scripting).
+  fictionPages: DS.attr('string', { defaultValue: 'buttons' }),
 
   isClassicFormat: Ember.computed('outputFormat', function() {
     var format = this.get('outputFormat');

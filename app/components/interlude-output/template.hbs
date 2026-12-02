@@ -1,5 +1,21 @@
 {{#if showOutput}}
-  {{#if isAo3}}
+  {{#if isFictionLive}}
+    <div class="output-step">
+      <div class="output-step-head">
+        <button type="button" class="btn btn-preview btn-xs pull-right" {{action 'copyText' 'interludeTextContent'}}>
+          {{fa-icon "clipboard"}} {{if copiedText "Copied!" "Copy"}}
+        </button>
+        <b>Fiction.live chapter HTML</b>
+        <div class="output-step-help">
+          In the chapter editor on fiction.live, switch to <b>Source</b> view and paste this in. Everything is styled inline, so there's nothing else to set up.
+          {{#if pageButtons}}
+            The page buttons use fiction.live's scripting: turn on <b>Scripting</b> in Story Settings. As the author you always see the raw <code>{&hellip;}</code> code; readers see the buttons, so check it in a private window. Without scripting, every page shows with the code visible, so pick <b>All pages</b> instead if you don't want scripting.
+          {{/if}}
+        </div>
+      </div>
+      <pre id="interludeTextContent" class="output-code">{{outputText}}</pre>
+    </div>
+  {{else if isAo3}}
     <div class="output-step">
       <div class="output-step-head">
         <button type="button" class="btn btn-preview btn-xs pull-right" {{action 'copyText' 'interludeWorkSkin'}}>
@@ -41,7 +57,12 @@
     </div>
   {{/if}}
 {{else}}
-  {{#if isAo3}}
+  {{#if isFictionLive}}
+    {{#if pageButtons}}
+      <div class="fl-preview-note">On fiction.live, readers see one page at a time with page buttons. The preview shows every page.</div>
+    {{/if}}
+    <div class="fl-preview">{{previewHtml}}</div>
+  {{else if isAo3}}
     <div class="ao3-skin-toggle">
       <button type="button" class="btn btn-default btn-xs {{if hideSkin 'active'}}" title="AO3 readers can turn off work skins, and AO3's downloads leave them out. This is what they see." {{action 'toggleSkin'}}>
         {{fa-icon (if hideSkin "check-square-o" "square-o")}} Hide creator's style

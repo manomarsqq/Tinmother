@@ -224,6 +224,7 @@
               <a class="btn btn-default btn-sm {{if model.isClassicFormat 'active'}}" title="The original PHO-style BBCode." {{action "setDocOption" model "outputFormat" "classic"}}>Classic PHO</a>
               <a class="btn btn-default btn-sm {{if (eq-str model.outputFormat 'forum') 'active'}}" title="XenForo BBCode laid out like forum posts, for SpaceBattles, Sufficient Velocity and Questionable Questing." {{action "setDocOption" model "outputFormat" "forum"}}>Forum BBCode</a>
               <a class="btn btn-default btn-sm {{if (eq-str model.outputFormat 'ao3') 'active'}}" title="HTML plus a work skin that makes the chapter look like a forum on AO3." {{action "setDocOption" model "outputFormat" "ao3"}}>AO3 Forum</a>
+              <a class="btn btn-default btn-sm {{if (eq-str model.outputFormat 'fictionlive') 'active'}}" title="HTML with the forum look built in, for a fiction.live chapter." {{action "setDocOption" model "outputFormat" "fictionlive"}}>Fiction.live</a>
             </div>
             {{#unless model.isClassicFormat}}
               <div class="output-options">
@@ -246,6 +247,14 @@
                   {{/each}}
                 </div>
                 <span class="help-block">Image avatars come from DiceBear (dicebear.com), loaded by whoever reads the post. On AO3 every style becomes an Initials-style letter drawn by the work skin, so nothing is loaded and the text stays clean when the skin is hidden.</span>
+                {{#if (eq-str model.outputFormat 'fictionlive')}}
+                  <label>Thread Pages</label>
+                  <div class="btn-group btn-group-justified" role="group" aria-label="Thread pages">
+                    <a class="btn btn-default btn-sm {{if (eq-str model.fictionPages 'all') '' 'active'}}" title="One page at a time, with page buttons. Needs scripting turned on in the story's settings." {{action "setDocOption" model "fictionPages" "buttons"}}>Page buttons</a>
+                    <a class="btn btn-default btn-sm {{if (eq-str model.fictionPages 'all') 'active'}}" title="Every page, one after another. No scripting needed." {{action "setDocOption" model "fictionPages" "all"}}>All pages</a>
+                  </div>
+                  <span class="help-block">Page buttons use fiction.live's scripting, so turn on Scripting in Story Settings. Avatars and profile pictures load as normal images.</span>
+                {{/if}}
                 {{#if (eq-str model.outputFormat 'forum')}}
                   <span class="help-block">Forum BBCode can't set the forum's own colours. The theme only changes the preview, so pick the one closest to the board you post on.</span>
 

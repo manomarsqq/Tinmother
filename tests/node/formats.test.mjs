@@ -6,7 +6,7 @@ import {
   forumBBCode, ao3Html, workSkinCss, xfPreviewCss, threadLayout, pageList, numToWord, THEMES, avatarUrl,
   pmParticipants, pmHeadline, classicPageList, glyphs, avatarIndex,
   EDITOR_COLORS, EDITOR_FONTS, AO3_PALETTE, ao3ColorClass, ao3FontClass, parseColor,
-  ao3ImageUrl, ao3AvatarClass, customAvatarUrl
+  ao3ImageUrl, ao3AvatarClass, customAvatarUrl, fictionLiveHtml
 } from '../../app/utils/forum-format.js';
 
 var bagrat = { id: '1', name: 'Bagrat', tags: [{ id: '1', name: 'Veteran Member' }, { id: '18', name: 'Moderator' }] };
@@ -652,4 +652,75 @@ test('a fake mention ([URL=#]@Name) looks like a link and goes nowhere, everywhe
   assert.doesNotMatch(html, /href="#"/);
   // The forum outputs keep the BBCode as written.
   assert.ok(forumBBCode(snap).includes('[URL=#]@Tin_Mother[/URL]'));
+});
+
+// --- Fiction.live ----------------------------------------------------------
+
+// What fiction.live keeps in a chapter (ty.sanitizeInner in its site script).
+var FL_TAGS = ['abbr', 'col', 'details', 'input', 'small', 'sup', 'sub', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'u', 'blockquote', 'p', 'a', 'ul', 'ol',
+  'nl', 'li', 'b', 'i', 'strong', 'em', 's', 'code', 'hr', 'br', 'div', 'table', 'thead', 'caption', 'tbody', 'tr', 'video', 'th', 'td', 'pre',
+  'figure', 'figcaption', 'img', 'flui', 'fl-ui', 'span', 'tooltip', 'achievement', 'spoiler', 'speech-bubble', 'speech-bubble-content',
+  'speech-bubble-name', 'flaudio', 'flvideo', 'legend', 'optgroup', 'select', 'strike', 'option', 'meter', 'datalist', 'progress', 'replace',
+  'picture', 'source'];
+var FL_ATTRS = ['href', 'name', 'class', 'content', 'value', 'options', 'id', 'style', 'colspan', 'rowspan', 'src', 'srcset', 'type', 'size'];
+
+function fictionSnapshot() {
+  var snap = snapshot(5, { postsPerPage: 3 });
+  var t = snap.threads[0];
+  t.endPage = 2;
+  t.op.user = Object.assign({}, bagrat, { avatarUrl: 'https://cdn.example.com/a.png?x=1' });
+  t.replies[0].content = '[COLOR=rgb(226, 80, 65)][B]Red[/B][/COLOR] [URL=#]@Tin_Mother[/URL]\n[QUOTE="Tin"]q[/QUOTE]\n' +
+    '[SPOILER=Guess]Leviathan[/SPOILER] [ISPOILER]x[/ISPOILER]\n[CODE]a = 1[/CODE]\n[TABLE][TR][TH]h[/TH][/TR][TR][TD]c[/TD][/TR][/TABLE]';
+  snap.threads.push(conversation(bagrat, [tin]));
+  return snap;
+}
+
+test('fiction.live: only tags and attributes fiction.live keeps, everything styled inline', function () {
+  [false, true].forEach(function (pageButtons) {
+    var html = fictionLiveHtml(fictionSnapshot(), { theme: 'midnight', bbToHtml: bbcodeToHtml, pageButtons: pageButtons });
+    (html.match(/<([a-z][a-z0-9-]*)/gi) || []).forEach(function (tag) {
+      assert.ok(FL_TAGS.indexOf(tag.slice(1).toLowerCase()) >= 0, 'tag ' + tag);
+    });
+    (html.match(/\s([a-z-]+)="/gi) || []).forEach(function (attr) {
+      assert.ok(FL_ATTRS.indexOf(attr.trim().slice(0, -2)) >= 0, 'attribute ' + attr);
+    });
+    assert.doesNotMatch(html, /<details|<summary/);
+    assert.ok(html.includes('<img src="https://cdn.example.com/a.png?x=1"'), 'any picture link works on fiction.live');
+    assert.ok(html.includes('<span style="color: rgb(226, 80, 65)"><strong>Red</strong></span>'));
+    assert.ok(html.includes('<spoiler style="display: block; padding: 0.5em 0.7em">Leviathan</spoiler>'));
+    assert.ok(html.includes('Spoiler: Guess'));
+    assert.ok(html.includes('>@Tin_Mother</a>'));
+    assert.ok(html.includes('PRIVATE</strong></span>About last night'));
+    // fiction.live's editor (CKEditor 5) drops an element's whole style when
+    // it has a one-sided border, and turns word-wrap into <code>.
+    assert.doesNotMatch(html, /border-(left|right|top|bottom)|word-wrap/);
+  });
+});
+
+test('fiction.live: without page buttons there is no scripting and no class at all', function () {
+  var html = fictionLiveHtml(fictionSnapshot(), { bbToHtml: bbcodeToHtml });
+  assert.doesNotMatch(html, /class="|\{(if|button|set)\b/);
+  assert.equal((html.match(/>Page \d of 2</g) || []).length, 4, 'a page row above and below each page');
+});
+
+test('fiction.live: page buttons wrap each page in {if} and switch with {button}', function () {
+  var html = fictionLiveHtml(fictionSnapshot(), { bbToHtml: bbcodeToHtml, pageButtons: true });
+  var code = (html.match(/<pre><code class="language-fiction\.live scripting">([^<]*)<\/code><\/pre>/g) || [])
+    .map(function (block) { return block.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"'); });
+  var variable = /\{if not (tmp[a-z0-9]+)\}\{set \1 1\}\{\/if\}/.exec(code[0]);
+  assert.ok(variable, code[0]);
+  var v = variable[1];
+  assert.ok(code.indexOf('{if ' + v + ' == 1}') > 0 && code.indexOf('{if ' + v + ' == 2}') > 0);
+  assert.equal(code.filter(function (c) { return c === '{/if}'; }).length, 2);
+  assert.ok(code.some(function (c) { return c.indexOf('{button "2"}{set ' + v + ' 2}{refresh}{/button}') >= 0; }));
+  assert.ok(code.some(function (c) { return c.indexOf('{button "‹ Prev"}{set ' + v + ' 1}{refresh}{/button}') >= 0; }));
+  // A one-page thread doesn't need any.
+  assert.doesNotMatch(fictionLiveHtml(snapshot(2), { bbToHtml: bbcodeToHtml, pageButtons: true }), /scripting/);
+});
+
+test('fiction.live: no line breaks between blocks (chapters show them, white-space: pre-wrap)', function () {
+  [false, true].forEach(function (pageButtons) {
+    var html = fictionLiveHtml(fictionSnapshot(), { bbToHtml: bbcodeToHtml, pageButtons: pageButtons });
+    assert.doesNotMatch(html.replace(/<pre>[\s\S]*?<\/pre>/g, ''), /\n/);
+  });
 });

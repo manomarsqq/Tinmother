@@ -1,7 +1,7 @@
 import Ember from 'ember';
 import moment from 'moment';
 import { bbcodeToHtml } from '../../utils/bbcode';
-import { forumBBCode, ao3Html, workSkinCss, xfPreviewCss, DEFAULT_THEME, THEMES } from '../../utils/forum-format';
+import { forumBBCode, ao3Html, workSkinCss, xfPreviewCss, fictionLiveHtml, DEFAULT_THEME, THEMES } from '../../utils/forum-format';
 
 var PREVIEW_STYLE_ID = 'ao3-work-skin-preview';
 
@@ -66,6 +66,10 @@ export default Ember.Component.extend({
 
   format: Ember.computed.alias('doc.outputFormat'),
   isAo3: Ember.computed.equal('doc.outputFormat', 'ao3'),
+  isFictionLive: Ember.computed.equal('doc.outputFormat', 'fictionlive'),
+  pageButtons: Ember.computed('doc.fictionPages', function() {
+    return this.get('doc.fictionPages') !== 'all';
+  }),
 
   theme: Ember.computed('doc.forumTheme', function() {
     var theme = this.get('doc.forumTheme');
@@ -97,18 +101,27 @@ export default Ember.Component.extend({
     };
   }),
 
-  outputText: Ember.computed('snapshot', 'format', 'doc.bbLayout', 'doc.avatarStyle', function() {
+  outputText: Ember.computed('snapshot', 'format', 'doc.bbLayout', 'doc.avatarStyle', 'theme', 'pageButtons', function() {
     var snapshot = this.get('snapshot');
     if (!snapshot) { return ''; }
     var avatars = this.get('doc.avatarStyle');
+    if (this.get('format') === 'fictionlive') {
+      return fictionLiveHtml(snapshot, { theme: this.get('theme'), avatars: avatars, bbToHtml: bbcodeToHtml,
+        pageButtons: this.get('pageButtons') });
+    }
     if (this.get('format') === 'ao3') {
       return ao3Html(snapshot, { bbToHtml: bbcodeToHtml, avatars: avatars });
     }
     return forumBBCode(snapshot, { layout: this.get('doc.bbLayout'), avatars: avatars });
   }),
 
-  previewHtml: Ember.computed('outputText', 'format', function() {
+  previewHtml: Ember.computed('outputText', 'format', 'snapshot', 'theme', function() {
     var text = this.get('outputText');
+    // Page buttons only run on fiction.live, so the preview shows every page.
+    if (this.get('format') === 'fictionlive') {
+      return Ember.String.htmlSafe(fictionLiveHtml(this.get('snapshot'), { theme: this.get('theme'),
+        avatars: this.get('doc.avatarStyle'), bbToHtml: bbcodeToHtml }));
+    }
     var html = this.get('format') === 'ao3' ? text : bbcodeToHtml(text, 'xf');
     return Ember.String.htmlSafe(html);
   }),

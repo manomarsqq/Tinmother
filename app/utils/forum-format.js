@@ -1039,6 +1039,310 @@ export function workSkinCss(themeName, snapshot) {
   return rules.join('\n\n') + '\n';
 }
 
+// ---------------------------------------------------------------------------
+// Fiction.live chapter HTML.
+//
+// Fiction.live keeps divs, spans, tables, images, `class` and inline `style`
+// in a chapter (ty.sanitizeInner in its site script), but drops <summary>.
+// So the whole forum look goes inline on each element: one paste into the
+// chapter editor's Source view, nothing else to set up. Images load as they
+// are, so avatars are real pictures.
+//
+// With `pageButtons`, each thread page is wrapped in an {if} and gets {button}
+// page links, using fiction.live's scripting ("Kascode"). Readers then see one
+// page at a time. It needs scripting turned on in Story Settings, and the
+// author always sees the raw {…} code; readers see it run. Without it, every
+// page shows, one after another.
+//
+// The chapter editor (CKEditor 5) rewrites styles as it loads them, so:
+//   - no one-sided borders: any border-left/right/top/bottom makes it drop
+//     the element's whole style. Those lines are inset box-shadows instead.
+//   - no word-wrap (it becomes <code>); overflow-wrap does the same job
+//   - font-weight: bold becomes <strong>, which is fine
+//   - chapters keep line breaks (white-space: pre-wrap), so there are none
+//     between the blocks
+//   - neighbouring spans with the same style (or none) get merged, so
+//     every span has a style and same-style spans have a space between
+
+var FL_FONT = '"Segoe UI", "Helvetica Neue", Roboto, Arial, sans-serif';
+var FL_MONO = 'Consolas, Menlo, monospace';
+// Text the scripting reads is in these (the editor's Scripting Code Block).
+var FL_CODE_OPEN = '<pre><code class="language-fiction.live scripting">';
+var FL_CODE_CLOSE = '</code></pre>';
+
+function flCode(script) {
+  return FL_CODE_OPEN + escapeHtml(script) + FL_CODE_CLOSE;
+}
+
+// Styles for the classes bbcodeToHtml(…, 'xf') puts on post text.
+function flBodyStyles(t) {
+  var styles = {
+    'bb-quote': 'margin: 0.5em 0 0.8em; padding: 0; border: 1px solid ' + t.border + '; box-shadow: inset 3px 0 0 ' + t.accent + '; background: ' + t.quote,
+    'bb-quote-head': 'padding: 0.35em 0.7em; font-weight: bold; font-size: 0.9em; color: ' + t.accent,
+    'bb-quote-body': 'padding: 0.35em 0.7em 0.5em',
+    'bb-spoiler': 'margin: 0.5em 0 0.8em; border: 1px solid ' + t.border + '; border-radius: 3px',
+    'bb-spoiler-head': 'padding: 0.3em 0.7em; font-size: 0.85em; font-weight: bold; background: ' + t.quote + '; box-shadow: inset 0 -1px 0 ' + t.border,
+    'bb-spoiler-body': 'display: block; padding: 0.5em 0.7em',
+    'bb-code': 'margin: 0.5em 0 0.8em; border: 1px solid ' + t.border + '; background: ' + t.quote,
+    'bb-code-head': 'padding: 0.3em 0.7em; font-size: 0.8em; color: ' + t.muted,
+    'bb-icode': 'padding: 0 0.3em; border: 1px solid ' + t.border + '; border-radius: 3px; background: ' + t.quote + '; color: ' + t.text +
+      '; font-family: ' + FL_MONO + '; font-size: 0.9em',
+    'bb-table': 'width: 100%; margin: 0.3em 0 0.8em; border-collapse: collapse',
+    'bb-hr': 'border: 0; height: 1px; background: ' + t.border + '; margin: 0.8em 0',
+    'bb-heading': 'margin: 0.6em 0 0.3em; color: ' + t.text,
+    'bb-heading-1': 'font-size: 1.6em; font-weight: bold',
+    'bb-heading-2': 'font-size: 1.4em; font-weight: bold',
+    'bb-heading-3': 'font-size: 1.2em; font-weight: bold',
+    'bb-img': 'max-width: 100%; margin: 0.3em 0',
+    'bb-media': 'margin: 0.5em 0',
+    'bb-mention': 'color: ' + t.accent + '; font-weight: bold',
+    'bb-fakelink': 'color: ' + t.accent + '; cursor: default',
+    'bb-list': 'margin: 0.3em 0 0.6em; padding-left: 1.6em',
+    'bb-align-center': 'text-align: center',
+    'bb-align-right': 'text-align: right',
+    'bb-align-left': 'text-align: left',
+    'bb-align-justify': 'text-align: justify'
+  };
+  [0.65, 0.8, 1, 1.15, 1.4, 1.7, 2.1].forEach(function (size, i) {
+    styles['bb-size-' + (i + 1)] = 'font-size: ' + size + 'em';
+  });
+  [1, 2, 3].forEach(function (level) {
+    styles['bb-indent-' + level] = 'margin-left: ' + (2 * level) + 'em';
+  });
+  return styles;
+}
+
+// Tags with no class of their own that still need the forum look.
+function flTagStyles(t) {
+  return {
+    a: 'color: ' + t.accent,
+    pre: 'margin: 0; padding: 0.5em 0.7em; white-space: pre-wrap; font-family: ' + FL_MONO + '; background: transparent; border: none; color: ' + t.text,
+    td: 'padding: 0.4em 0.6em; border: 1px solid ' + t.border + '; vertical-align: middle',
+    th: 'padding: 0.4em 0.6em; border: 1px solid ' + t.border + '; vertical-align: middle; font-weight: bold; text-align: center; background: ' + t.quote
+  };
+}
+
+// <details>/<summary> don't survive fiction.live, so spoilers become a box
+// with fiction.live's own click-to-reveal <spoiler> inside.
+var FL_RENAME = { 'bb-spoiler': 'div', 'bb-spoiler-head': 'div', 'bb-spoiler-body': 'spoiler', 'bb-ispoiler': 'spoiler' };
+var FL_VOID = { br: true, img: true, hr: true, input: true };
+
+// Post text: rendered as the forum shows it, with every bb- class swapped for
+// inline styles.
+export function fictionLiveBody(html, theme) {
+  var t = THEMES[theme] || THEMES[DEFAULT_THEME];
+  var styles = flBodyStyles(t);
+  var tagStyles = flTagStyles(t);
+  var stack = [];
+  return String(html || '').replace(/<(\/?)([a-z][a-z0-9]*)([^>]*?)(\s*\/)?>/gi, function (m, close, tag, attrs, selfClose) {
+    tag = tag.toLowerCase();
+    if (close) {
+      return '</' + (stack.length ? stack.pop() : tag) + '>';
+    }
+    var classes = ((/\sclass="([^"]*)"/.exec(attrs) || [])[1] || '').split(/\s+/).filter(Boolean);
+    var name = tag;
+    var css = [];
+    if (tagStyles[tag]) { css.push(tagStyles[tag]); }
+    classes.forEach(function (cls) {
+      if (FL_RENAME[cls]) { name = FL_RENAME[cls]; }
+      if (styles[cls]) { css.push(styles[cls]); }
+    });
+    var existing = /\sstyle="([^"]*)"/.exec(attrs);
+    // fiction.live drops alt, so leave it out.
+    attrs = attrs.replace(/\sclass="[^"]*"/, '').replace(/\sstyle="[^"]*"/, '').replace(/\salt="[^"]*"/, '');
+    if (existing) { css.unshift(existing[1]); }
+    if (!FL_VOID[tag] && !selfClose) { stack.push(name); }
+    return '<' + name + attrs + (css.length ? ' style="' + css.join('; ') + '"' : '') + (FL_VOID[tag] ? ' />' : '>');
+  });
+}
+
+function flStyle(parts) {
+  return ' style="' + parts.join('; ') + '"';
+}
+
+function flAvatar(user, style, t) {
+  var name = userName(user);
+  var url = customAvatarUrl(user) || avatarUrl(name, style);
+  var box = ['display: block', 'width: 4.4em', 'height: 4.4em', 'margin: 0 auto 0.3em', 'border-radius: 4px'];
+  if (url) {
+    return '<img src="' + escapeHtml(url) + '"' + flStyle(box.concat(['object-fit: cover', 'max-width: 100%'])) + ' />';
+  }
+  return '<div' + flStyle(box.concat(['line-height: 4.4em', 'font-size: 1em', 'text-align: center', 'background: ' + BB_PALETTE[avatarIndex(name)],
+    'color: #ffffff'])) + '><span style="font-size: 2.2em; font-weight: bold">' + escapeHtml(initial(name)) + '</span></div>';
+}
+
+function flName(user, t) {
+  var kind = userKind(user);
+  var color = kind === 'banned' ? '#8a8a8a' : kind === 'mod' ? '#d64545' : t.accent;
+  return '<div' + flStyle(['font-size: 1.05em', 'color: ' + color, 'overflow-wrap: break-word',
+    kind === 'banned' ? 'text-decoration: line-through' : 'text-decoration: none']) + '><strong>' + escapeHtml(userName(user)) + '</strong></div>';
+}
+
+function flBanners(user, isOp, t) {
+  var banners = [];
+  var banner = function (label, bg, fg) {
+    banners.push('<div' + flStyle(['display: inline-block', 'margin: 0.3em 0.1em 0', 'padding: 0.1em 0.5em', 'font-size: 0.72em',
+      'line-height: 1.5', 'border-radius: 3px', 'background: ' + bg, 'color: ' + fg]) + '><strong>' + escapeHtml(label) + '</strong></div>');
+  };
+  if (isOp) { banner('Original Poster', t.accent, t.accentText); }
+  ((user && user.tags) || []).forEach(function (tag) {
+    var kind = bannerKind(tag.name);
+    var bg = kind === 'mod' ? '#d64545' : kind === 'verified' ? '#3a8fd6' : kind === 'banned' ? '#8a8a8a' :
+      BB_PALETTE[hashString(tag.name) % BB_PALETTE.length];
+    banner(tag.name, bg, '#ffffff');
+  });
+  return banners.join('<br />');
+}
+
+function flPost(post, o, t, options) {
+  var bbToHtml = options.bbToHtml;
+  var body = post.content ? (bbToHtml ? fictionLiveBody(bbToHtml(post.content, 'xf'), options.theme) :
+    escapeHtml(post.content).replace(/\r?\n/g, '<br />')) : '';
+  return '<div' + flStyle(['display: flex', 'flex-wrap: wrap', 'margin: 0 0 0.6em', 'background: ' + t.block, 'border: 1px solid ' + t.border,
+      'border-radius: 3px', 'overflow: hidden'].concat(o.pm ? ['box-shadow: inset 3px 0 0 ' + t.accent] : [])) + '>' +
+    '<div' + flStyle(['flex: 1 0 8.5em', 'min-width: 0', 'padding: 0.75em 0.5em', 'background: ' + t.user, 'box-shadow: inset -1px 0 0 ' + t.border,
+      'text-align: center']) + '>' +
+      flAvatar(post.user, options.avatars, t) + flName(post.user, t) + (o.pm ? '' : flBanners(post.user, o.isOp, t)) +
+    '</div>' +
+    '<div' + flStyle(['flex: 999 1 22em', 'min-width: 0', 'padding: 0.6em 0.9em', 'display: flex', 'flex-direction: column']) + '>' +
+      '<div' + flStyle(['display: flex', 'justify-content: space-between', 'padding-bottom: 0.4em', 'margin-bottom: 0.6em',
+        'box-shadow: inset 0 -1px 0 ' + t.border, 'font-size: 0.8em', 'color: ' + t.muted]) + '>' +
+        '<span style="margin-right: 1em">' + escapeHtml(post.date || '') + '</span><span style="margin-left: auto">#&#8203;' + o.number + '</span></div>' +
+      '<div' + flStyle(['flex: 1 0 auto', 'overflow-wrap: break-word', 'color: ' + t.text]) + '>' + body + '</div>' +
+      '<div' + flStyle(['margin-top: 0.6em', 'font-size: 0.75em', 'color: ' + t.muted, 'text-align: right', 'word-spacing: 1em']) +
+        '>Report Like Quote Reply</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function flPageChip(label, current, t) {
+  return '<span' + flStyle(['display: inline-block', 'min-width: 1.2em', 'margin: 0 0 0.25em 0.2em', 'padding: 0.15em 0.5em', 'text-align: center',
+    'border-radius: 3px', 'border: 1px solid ' + (current ? t.accent : t.border), 'background: ' + (current ? t.accent : t.block),
+    'color: ' + (current ? t.accentText : t.accent)]) + '>' + (current ? '<strong>' + label + '</strong>' : label) + '</span>';
+}
+
+// The page row: "Page 2 of 5" on the left, page links on the right. With
+// scripting, links to pages in this interlude are {button}s.
+function flPageNav(page, info, t, variable) {
+  var have = {};
+  info.pages.forEach(function (p) { have[p.page] = true; });
+  var left = '<span style="margin-right: 1em">Page ' + page + ' of ' + info.endPage + '</span>';
+  var row = ['display: flex', 'flex-wrap: wrap', 'justify-content: space-between', 'align-items: center', 'margin: 0.6em 0', 'font-size: 0.8em',
+    'color: ' + t.muted];
+  if (!variable) {
+    var chips = [];
+    if (page > 1) { chips.push(flPageChip('‹ Prev', false, t)); }
+    pageList(page, info.endPage).forEach(function (p) {
+      chips.push(p === '…' ? '<span style="margin: 0 0.2em">…</span>' : flPageChip(String(p), p === page, t));
+    });
+    if (page < info.endPage) { chips.push(flPageChip('Next ›', false, t)); }
+    // Spaces between the chips: the editor merges neighbouring spans that have
+    // the same style, which would fuse "2" and "Next ›" into one chip.
+    return '<div' + flStyle(row) + '>' + left + '<span style="margin-left: auto">' + chips.join(' ') + '</span></div>';
+  }
+  var buttons = [];
+  var prev = null;
+  var next = null;
+  info.pages.forEach(function (p, i) {
+    if (p.page === page) {
+      prev = i > 0 ? info.pages[i - 1].page : null;
+      next = i < info.pages.length - 1 ? info.pages[i + 1].page : null;
+    }
+  });
+  var go = function (label, target) {
+    return '{button "' + label + '"}{set ' + variable + ' ' + target + '}{refresh}{/button}';
+  };
+  if (prev !== null) { buttons.push(go('‹ Prev', prev)); }
+  info.pages.forEach(function (p) {
+    if (p.page !== page) { buttons.push(go(String(p.page), p.page)); }
+  });
+  if (next !== null) { buttons.push(go('Next ›', next)); }
+  return '<div' + flStyle(row) + '>' + left + '</div>' + (buttons.length ? flCode(buttons.join('')) : '');
+}
+
+function flThread(thread, snapshot, t, options, index) {
+  var info = threadLayout(thread, snapshot.postsPerPage);
+  var op = thread.op || {};
+  var crumbs = ['Forums', 'Boards'].concat(locationParts(thread.location)).map(escapeHtml).join(' ► ');
+  // One variable per thread. Named from the thread so another chapter's
+  // thread doesn't share it (scripting variables are per story).
+  var variable = options.pageButtons && info.pages.length > 1 ?
+    'tmp' + hashString((thread.name || '') + '|' + index + '|' + info.startPage).toString(36) : null;
+  var out = [];
+
+  out.push('<div' + flStyle(['margin: 1.25em 0.75em 0.75em']) + '>');
+  out.push('<div' + flStyle(['font-size: 0.8em', 'color: ' + t.muted]) + '>' + crumbs + '</div>');
+  out.push('<div' + flStyle(['margin: 0.2em 0 0.6em', 'font-size: 1.45em', 'line-height: 1.3', 'color: ' + t.text]) + '>' +
+    escapeHtml(thread.name || '') + '</div>');
+  if (variable) {
+    out.push(flCode('{if not ' + variable + '}{set ' + variable + ' ' + info.pages[0].page + '}{/if}'));
+  }
+  out.push(flPost(op, { isOp: !!op.user, number: 1 }, t, options));
+
+  info.pages.forEach(function (page) {
+    if (variable) { out.push(flCode('{if ' + variable + ' == ' + page.page + '}')); }
+    out.push(flPageNav(page.page, info, t, variable));
+    page.posts.forEach(function (entry) {
+      out.push(flPost(entry.post, { isOp: sameUser(entry.post.user, op.user), number: entry.number }, t, options));
+    });
+    out.push(flPageNav(page.page, info, t, variable));
+    if (variable) { out.push(flCode('{/if}')); }
+  });
+  out.push('</div>');
+  return out.join('');
+}
+
+function flConversation(thread, snapshot, t, options) {
+  var out = [];
+  out.push('<div' + flStyle(['margin: 1.25em 0.75em 0.75em']) + '>');
+  out.push('<div' + flStyle(['font-size: 0.8em', 'color: ' + t.muted]) + '>Inbox ► Private Message ' +
+    escapeHtml(pmHeadline(thread, snapshot.perspective)) + '</div>');
+  out.push('<div' + flStyle(['margin: 0.2em 0 0.6em', 'font-size: 1.45em', 'line-height: 1.3', 'color: ' + t.text]) + '>' +
+    '<span' + flStyle(['display: inline-block', 'margin-right: 0.4em', 'padding: 0.1em 0.45em', 'vertical-align: middle', 'font-size: 0.55em',
+      'letter-spacing: 0.05em', 'background: ' + t.accent, 'color: ' + t.accentText, 'border-radius: 3px']) + '><strong>PRIVATE</strong></span>' +
+    escapeHtml(thread.name || '') + '</div>');
+  conversationEntries(thread).forEach(function (entry) {
+    out.push(flPost(entry.post, { pm: true, number: entry.number }, t, options));
+  });
+  out.push('</div>');
+  return out.join('');
+}
+
+// options: { theme, avatars, bbToHtml, pageButtons }
+export function fictionLiveHtml(snapshot, options) {
+  options = options || {};
+  var t = THEMES[options.theme] || THEMES[DEFAULT_THEME];
+  options = { theme: THEMES[options.theme] ? options.theme : DEFAULT_THEME, avatars: avatarStyle(options.avatars),
+    bbToHtml: options.bbToHtml, pageButtons: !!options.pageButtons };
+  var forumName = snapshot.forumName || DEFAULT_FORUM_NAME;
+  var tab = function (label, on) {
+    return '<span' + flStyle(['padding: 0.45em 0.8em', 'font-size: 0.9em', 'color: ' + (on ? t.accentText : t.headerText),
+      on ? 'background: ' + t.accent : 'background: transparent']) + '>' + (on ? '<strong>' + label + '</strong>' : label) + '</span>';
+  };
+  var out = [];
+
+  out.push('<div' + flStyle(['margin: 1em 0', 'padding: 0 0 0.75em', 'background: ' + t.page, 'color: ' + t.text, 'font-family: ' + FL_FONT,
+    'font-size: 0.8em', 'line-height: 1.5', 'border: 1px solid ' + t.border, 'border-radius: 4px', 'overflow: hidden']) + '>');
+  out.push('<div' + flStyle(['background: ' + t.header, 'color: ' + t.headerText, 'box-shadow: inset 0 -3px 0 ' + t.accent, 'padding-bottom: 3px']) + '>' +
+    '<div' + flStyle(['padding: 0.6em 0.9em 0.3em', 'font-size: 1.6em', 'letter-spacing: 0.02em']) + '><strong>' +
+    escapeHtml(forumName) + '</strong></div>' +
+    '<div' + flStyle(['display: flex', 'flex-wrap: wrap', 'padding: 0 0.6em', 'background: ' + t.tab]) + '>' +
+    [tab('Forums', true), tab('What’s new', false), tab('Members', false)].join(' ') + '</div></div>');
+  out.push('<div' + flStyle(['margin: 0.75em', 'padding: 0.6em 0.9em 0.6em 1.15em', 'background: ' + t.notice, 'border: 1px solid ' + t.border,
+    'box-shadow: inset 4px 0 0 ' + t.accent, 'border-radius: 3px']) + '>' +
+    '<div><strong>Welcome to the ' + escapeHtml(forumName) + ' message boards.</strong></div>' +
+    '<div>You are currently logged in, <u>' + escapeHtml(userName(snapshot.perspective)) + '</u></div>' +
+    '<div' + flStyle(['margin-top: 0.3em', 'font-size: 0.8em', 'color: ' + t.muted]) + '>' +
+    viewingLines(snapshot).map(escapeHtml).join(' &nbsp;·&nbsp; ') + '</div></div>');
+
+  (snapshot.threads || []).forEach(function (thread, i) {
+    out.push(thread.isPrivate ? flConversation(thread, snapshot, t, options) : flThread(thread, snapshot, t, options, i));
+  });
+
+  out.push('</div>');
+  return out.join('');
+}
+
 // Colours for the in-app XenForo preview (`.xf-preview`, `bb-` classes). The
 // layout lives in app.scss; this only paints it in the chosen theme. Forum
 // BBCode can't change the forum's own colours, so this is preview-only.

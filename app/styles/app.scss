@@ -188,6 +188,22 @@ a.highlight {
   resize:vertical;
 }
 
+// Fiction.live preview: the chapter's own inline styles on a page like the
+// site's (18px text, which the forum box scales from).
+.fl-preview {
+  padding: 4px 16px;
+  border-radius: 2px;
+  background: #ffffff;
+  color: #272727;
+  font-size: 18px;
+}
+
+.fl-preview-note {
+  margin-bottom: 8px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
 // Profile picture link under a member's tags (user-avatar-input).
 .user-avatar-input {
   margin-top: 6px;
