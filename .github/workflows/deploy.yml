@@ -40,6 +40,10 @@ jobs:
       - name: Build
         run: bash scripts/build-legacy.sh production
 
+      # Published chapters link to these pictures by name.
+      - name: Check the forum pictures kept their names
+        run: diff -r public/forum dist/forum
+
       - name: Deploy to gh-pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         run: |

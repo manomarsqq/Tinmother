@@ -72,8 +72,9 @@ changes the in-app preview. The preview is an approximation.
    Skin*.
 3. Switch the chapter text box to **HTML** and paste the **chapter text**.
 
-You get a header bar with nav tabs, a notice box, breadcrumbs, page navigation,
-avatars, staff/verified/banned banners, quotes, spoilers, lists and code blocks.
+You get a banner with a skyline, a nav bar, breadcrumbs, page navigation,
+avatars, member stats, reactions, staff/verified/banned banners, quotes,
+spoilers, lists and code blocks (see *Forum details* below).
 There are eight themes: Midnight, Graphite, Blackened Green, Ocean, Violet,
 Crimson, Ember and Daylight. Each post has a narrow user column on the left,
 on phones too (AO3 skins can't use media queries or grid).
@@ -118,6 +119,23 @@ breaks: lines down one side of a box are inset box-shadows (a one-sided border
 makes it drop the whole style), text wrapping uses `overflow-wrap` (it turns
 `word-wrap` into code), and spoilers use fiction.live's own `<spoiler>`
 (it drops `<summary>`).
+
+### Forum details
+The AO3 and Fiction.live outputs show join dates, post counts, reputation, views,
+replies and reactions. Anything left blank is worked out from the member's or
+thread's name, so it's the same every time and in every chapter. Type your own
+under a member, thread or post. Reactions are emoji with optional numbers
+(`❤️ 12.4k 👀 3.1k`); an emoji without a number gets one, and `none` shows none.
+**Stats and Reactions › Hide** turns all of it off.
+
+**Notifications** sets the red numbers on the envelope and the bell. Left blank,
+the envelope counts the interlude's private message conversations (or gets a
+small number if there are none) and the bell has no number. `0` removes one.
+
+The banner, emblem and icons are in `public/forum/v1/`, drawn by
+`scripts/make-forum-art.py`. Work skins and chapters link to them on this
+site, so **never rename or delete a published file there**; put new versions in
+`v2/`. `Brocfile.js` keeps the build from adding fingerprints to their names.
 
 ### Profile pictures
 

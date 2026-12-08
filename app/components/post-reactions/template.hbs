@@ -1,0 +1,8 @@
+{{detail-input label="Reactions" record=post field="reactions" auto="Automatic likes. Or type, e.g. ❤️ 12.4k 👀 3.1k"}}
+<div class="reaction-buttons">
+  {{#each reactions as |reaction|}}
+    <button type="button" class="btn btn-default btn-xs" title="{{reaction.name}}" aria-label="Add {{reaction.name}}" {{action "add" reaction}}>{{reaction.emoji}}</button>
+  {{/each}}
+  <button type="button" class="btn btn-default btn-xs" title="Show no reactions on this post" {{action "set" "none"}}>None</button>
+  <button type="button" class="btn btn-default btn-xs" title="Go back to automatic likes" {{action "set" ""}}>Automatic</button>
+</div>

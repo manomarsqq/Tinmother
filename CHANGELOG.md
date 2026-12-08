@@ -2,6 +2,23 @@
 
 Tinmother was called Myrddin until 0.8.0; the older entries keep that name.
 
+### Tinmother 0.10.0
+- The AO3 and Fiction.live outputs look like a real forum: a banner with the
+  Brockton Bay skyline, a nav bar with an inbox badge, a search box, thread
+  views and replies, a pager by the title, round avatars, join dates, post
+  counts, reputation, reactions, Reply / Quote / Report buttons, and file names
+  under pictures. All eight themes have their own skyline.
+- Tinmother fills in the stats and reactions and keeps them the same every
+  time. Type your own under a member, thread or post, or turn them all off with
+  **Stats and Reactions**. There are settings for the **Tagline** and for the
+  **Notifications** numbers on the envelope and the bell too.
+- **On AO3, paste both the work skin and the chapter text again.** Chapters and
+  skins from before this version don't mix with the new ones. With the
+  creator's style hidden, the chapter is still exactly Classic PHO.
+- The AO3 skin can draw accented letters and more punctuation.
+- Fix the Fiction.live output losing its font, text size and border, and its
+  lists losing their bullets.
+
 ### Tinmother 0.9.0
 - New output format: **Fiction.live**. One paste into the chapter editor's
   Source view, with the forum look built in, real avatar images and the

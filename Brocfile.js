@@ -3,6 +3,8 @@
 var EmberApp = require('ember-cli/lib/broccoli/ember-app');
 
 var app = new EmberApp({
+  // Published chapters link to these pictures, so their names must never change.
+  fingerprint: { exclude: ['forum/'] },
 	'ember-cli-bootstrap-sassy': {
     'js': ['transition','collapse','dropdown','tooltip','popover'],
     'glyphicons': false

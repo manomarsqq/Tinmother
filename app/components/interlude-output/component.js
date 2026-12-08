@@ -16,6 +16,9 @@ function plainUser(user) {
     id: user.get('id'),
     name: user.get('name'),
     avatarUrl: user.get('avatarUrl') || '',
+    joined: user.get('joined'),
+    postCount: user.get('postCount'),
+    reputation: user.get('reputation'),
     tags: toArray(user.get('tags')).map(function(tag) {
       return { id: tag.get('id'), name: tag.get('name') };
     })
@@ -41,7 +44,8 @@ function plainPost(post) {
     user: plainUser(post.get('user')),
     date: forumDate(post.get('postedOn')),
     classicDate: classicDate(post.get('postedOn')),
-    content: post.get('content') || ''
+    content: post.get('content') || '',
+    reactions: post.get('reactions')
   };
 }
 
@@ -85,6 +89,10 @@ export default Ember.Component.extend({
     return {
       title: doc.get('title'),
       forumName: doc.get('forumName'),
+      forumTagline: doc.get('forumTagline'),
+      forumExtras: doc.get('forumExtras'),
+      inboxCount: doc.get('inboxCount'),
+      alertCount: doc.get('alertCount'),
       postsPerPage: doc.get('postsPerPage'),
       perspective: plainUser(doc.get('user')),
       threads: toArray(doc.get('threads')).map(function(thread) {
@@ -94,6 +102,8 @@ export default Ember.Component.extend({
           isPrivate: thread.get('kind') === 'pm',
           startPage: thread.get('startPage'),
           endPage: thread.get('endPage'),
+          views: thread.get('views'),
+          replyCount: thread.get('replyCount'),
           op: plainPost(thread.get('firstPost')),
           replies: toArray(thread.get('posts')).map(plainPost)
         };

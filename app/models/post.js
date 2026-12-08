@@ -6,10 +6,12 @@ export default DS.Model.extend({
   thread: DS.belongsTo('thread'),
   postedOn: DS.attr('string'),
   content: DS.attr('string'),
+  // "❤️ 12.4k 👀 3.1k". Blank is automatic, 'none' is none.
+  reactions: DS.attr('string'),
 
   // See user.outputSignature.
-  outputSignature: Ember.computed('content', 'postedOn', 'user.outputSignature', function() {
+  outputSignature: Ember.computed('content', 'postedOn', 'reactions', 'user.outputSignature', function() {
     var user = this.get('user');
-    return [this.get('content'), this.get('postedOn'), user ? user.get('outputSignature') : ''].join('|');
+    return [this.get('content'), this.get('postedOn'), this.get('reactions'), user ? user.get('outputSignature') : ''].join('|');
   })
 });

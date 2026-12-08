@@ -326,6 +326,11 @@ export function pageList(current, total) {
   return pages;
 }
 
+// The short pager beside a thread's title: "1 2 3 4 5 … 74" near the start.
+function topPageList(current, total) {
+  return total > 9 && current < 4 ? [1, 2, 3, 4, 5, '…', total] : pageList(current, total);
+}
+
 var VIEWING_LINES = [
   'Threads you have replied to',
   'AND Threads that have new replies',
@@ -411,6 +416,196 @@ function userKind(user) {
     if (k === 'banned' || (k === 'mod' && kind !== 'banned')) { kind = k; }
   });
   return kind;
+}
+
+// ---------------------------------------------------------------------------
+// Forum details: the banner, member stats, views and reactions that make the
+// AO3 and fiction.live outputs look like a live forum. Anything the writer
+// leaves blank gets a believable value worked out from the member's or
+// thread's name, so it is the same every time and in every chapter.
+
+// Pictures drawn by scripts/make-forum-art.py. Published chapters link to
+// them, so this folder only ever gains files.
+export var FORUM_ASSETS = 'https://manomarsqq.github.io/Tinmother/forum/v1/';
+export var DEFAULT_TAGLINE = 'The Brockton Bay Community Network';
+var NAV_TABS = ['Forums', 'Media', 'Wiki', 'Members', 'Groups'];
+
+// `css` is the emoji as CSS escapes, which keeps the work skin plain there.
+export var REACTIONS = [
+  { key: 'like', emoji: '👍', css: '\\1F44D', name: 'Like' },
+  { key: 'love', emoji: '❤️', css: '\\2764\\FE0F', name: 'Love' },
+  { key: 'haha', emoji: '😂', css: '\\1F602', name: 'Haha' },
+  { key: 'wow', emoji: '😮', css: '\\1F62E', name: 'Wow' },
+  { key: 'sad', emoji: '😢', css: '\\1F622', name: 'Sad' },
+  { key: 'angry', emoji: '😡', css: '\\1F621', name: 'Angry' },
+  { key: 'fire', emoji: '🔥', css: '\\1F525', name: 'Fire' },
+  { key: 'eyes', emoji: '👀', css: '\\1F440', name: 'Eyes' },
+  { key: 'skull', emoji: '💀', css: '\\1F480', name: 'Dead' },
+  { key: 'think', emoji: '🤔', css: '\\1F914', name: 'Thinking' },
+  { key: 'pray', emoji: '🙏', css: '\\1F64F', name: 'Thanks' },
+  { key: 'down', emoji: '👎', css: '\\1F44E', name: 'Dislike' }
+];
+
+// A steady "random" number from 0 up to 1 for a name.
+function steady(text, salt) {
+  return (hashString(salt + '/' + text + '/' + salt) % 9973) / 9973;
+}
+
+function withCommas(n) {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
+}
+
+// 847, 8.2k, 12.4k, 1.3m
+export function compactCount(n) {
+  if (n >= 999950) { return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'm'; }
+  if (n >= 1000) { return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'; }
+  return String(Math.round(n));
+}
+
+function typed(value) {
+  return String(value === null || value === undefined ? '' : value).trim();
+}
+
+// "84,291", "84291" or "12.4k" as a number, or NaN.
+function readCount(text) {
+  var m = /^([\d,.]+)\s*([km]?)$/i.exec(typed(text));
+  if (!m) { return NaN; }
+  return parseFloat(m[1].replace(/,/g, '')) * ({ k: 1000, m: 1000000 }[m[2].toLowerCase()] || 1);
+}
+
+// The earliest year anyone posts in: members joined before it.
+export function forumYear(snapshot) {
+  var years = [];
+  var add = function (post) {
+    var m = /\b(\d{4})\b/.exec((post && (post.date || post.classicDate)) || '');
+    if (m) { years.push(parseInt(m[1], 10)); }
+  };
+  ((snapshot && snapshot.threads) || []).forEach(function (thread) {
+    add(thread.op);
+    (thread.replies || []).forEach(add);
+  });
+  return years.length ? Math.min.apply(null, years) : 2011;
+}
+
+// { joined, posts, reputation }, all text. What the writer typed wins.
+export function memberStats(user, year) {
+  var name = userName(user);
+  var kind = userKind(user);
+  var regular = kind === 'mod' || ((user && user.tags) || []).some(function (tag) {
+    return /veteran|guy in the know/i.test(tag.name);
+  });
+  var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var joinedYear = (year || 2011) - (regular ? 3 : 1) - Math.floor(steady(name, 'year') * 4);
+  var posts = regular ? 3000 + steady(name, 'posts') * 9000 : 25 + Math.pow(steady(name, 'posts'), 2) * 3200;
+  var reputation = posts * (1.2 + steady(name, 'rep') * 3.4);
+  return {
+    joined: typed(user && user.joined) ||
+      months[Math.floor(steady(name, 'month') * 12)] + ' ' + (1 + Math.floor(steady(name, 'day') * 28)) + ', ' + joinedYear,
+    posts: typed(user && user.postCount) || withCommas(posts),
+    reputation: typed(user && user.reputation) ||
+      (kind === 'banned' ? '-' + withCommas(reputation / 4 + 12) : '+' + withCommas(reputation))
+  };
+}
+
+// { views, replies } as text, plus viewCount for working out reactions.
+export function threadStats(thread, postsPerPage) {
+  var info = threadLayout(thread, postsPerPage);
+  var ppp = Math.max(1, parseInt(postsPerPage, 10) || 10);
+  var name = thread.name || '';
+  var last = info.pages[info.pages.length - 1];
+  var shown = last ? last.posts[last.posts.length - 1].number - 1 : 0;
+  // More pages than the interlude shows: the last one is partly full.
+  var replies = info.endPage > (last ? last.page : info.startPage) ?
+    Math.max(shown, (info.endPage - 1) * ppp + Math.floor(steady(name, 'replies') * ppp)) : shown;
+  var typedReplies = readCount(thread.replyCount);
+  if (!isNaN(typedReplies)) { replies = typedReplies; }
+  var views = (replies + 1) * (24 + steady(name, 'views') * 40) + steady(name, 'more') * 180;
+  var typedViews = readCount(thread.views);
+  if (!isNaN(typedViews)) { views = typedViews; }
+  return {
+    views: typed(thread.views) || withCommas(views),
+    replies: typed(thread.replyCount) || withCommas(replies),
+    viewCount: views
+  };
+}
+
+// "❤️ 12.4k 👀 3.1k" as [{ key, emoji, count }]; the count is '' when there's
+// no number. Emoji outside REACTIONS are ignored.
+export function parseReactions(text) {
+  var out = [];
+  var rest = String(text || '').replace(/️/g, '');
+  var match = function (r) {
+    return rest.indexOf(r.emoji.replace(/️/g, '')) === 0;
+  };
+  while (rest) {
+    var found = REACTIONS.filter(match)[0];
+    if (!found) { rest = rest.slice(1); continue; }
+    rest = rest.slice(found.emoji.replace(/️/g, '').length);
+    var count = /^\s*([\d,.]*\d[km]?)/i.exec(rest);
+    if (count) { rest = rest.slice(count[0].length); }
+    out.push({ key: found.key, emoji: found.emoji, count: count ? count[1].toLowerCase() : '' });
+  }
+  return out;
+}
+
+// A post's reactions. Blank means likes, and an emoji without a number gets
+// one that suits the thread's views; "none" means no reactions.
+export function postReactions(post, number, viewCount) {
+  var text = typed(post.reactions);
+  if (/^(none|no|-|0)$/i.test(text)) { return []; }
+  var chosen = parseReactions(text);
+  if (!chosen.length) { chosen = [{ key: REACTIONS[0].key, emoji: REACTIONS[0].emoji, count: '' }]; }
+  var seed = userName(post.user) + (post.content || '');
+  var share = number === 1 ? 0.03 + steady(seed, 'likes') * 0.06 : (0.004 + steady(seed, 'likes') * 0.03) / (1 + number / 40);
+  return chosen.map(function (r, i) {
+    var count = (viewCount || 0) * share * Math.pow(0.4, i) * (i ? 0.7 + steady(seed, r.key) * 0.6 : 1);
+    return { key: r.key, emoji: r.emoji, count: r.count || compactCount(Math.max(1, Math.round(count))) };
+  });
+}
+
+// "castle.jpg (3.7 MB)" for the line under a picture in a post.
+export function attachmentName(url) {
+  var file = String(url || '').replace(/[?#].*$/, '').split('/').pop();
+  try { file = decodeURIComponent(file); } catch (e) { file = String(file); }
+  if (!file || file.length > 48) { file = 'image' + (/\.\w{3,4}$/.exec(file || '') || ['.jpg'])[0]; }
+  return file + ' (' + (0.3 + steady(url, 'size') * 4.4).toFixed(1) + ' MB)';
+}
+
+// The numbers on the envelope and the bell, as text; '' is no badge. Left
+// blank, the envelope counts the interlude's conversations (or gets a small
+// steady number) and the bell has none.
+export function headerBadges(snapshot) {
+  var pms = (snapshot.threads || []).filter(function (thread) { return thread.isPrivate; }).length;
+  var badge = function (value, auto) {
+    var text = typed(value);
+    if (/^(none|no|-|0+)$/i.test(text)) { return ''; }
+    return text || auto;
+  };
+  return {
+    inbox: badge(snapshot.inboxCount, String(pms || 1 + hashString(userName(snapshot.perspective)) % 5)),
+    alerts: badge(snapshot.alertCount, '')
+  };
+}
+
+// What every thread in the interlude shares.
+function forumContext(snapshot) {
+  var name = snapshot.forumName || DEFAULT_FORUM_NAME;
+  var isPho = name === DEFAULT_FORUM_NAME;
+  return {
+    extras: snapshot.forumExtras !== 'hide',
+    year: forumYear(snapshot),
+    logo: isPho ? name + ' (PHO)' : name,
+    tagline: snapshot.forumTagline === null || snapshot.forumTagline === undefined ? DEFAULT_TAGLINE : typed(snapshot.forumTagline),
+    search: isPho ? 'PHO' : name,
+    badges: headerBadges(snapshot)
+  };
+}
+
+// A blend of two #rrggbb colours.
+function blend(a, b, amount) {
+  var x = parseColor(a);
+  var y = parseColor(b);
+  return toHex([0, 1, 2].map(function (i) { return Math.round(x[i] + (y[i] - x[i]) * amount); }));
 }
 
 // ---------------------------------------------------------------------------
@@ -638,11 +833,23 @@ var GLYPH_PUNCT = {
   ':': 'co', ',': 'cm', '(': 'lp', ')': 'rp', '#': 'hs', '@': 'at', '/': 'sl', '+': 'pl'
 };
 
+// Other characters a name, tagline or file name may have, as fm-g-x<hex>: the
+// rest of ASCII, accented Latin letters, dashes, curly quotes and a few signs.
+var GLYPH_CODES = (function () {
+  var codes = [0x2013, 0x2014, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2026, 0x203a, 0x20ac, 0x2122, 0x2605, 0x2665];
+  '"$%*;<=>[\\]^`{|}~'.split('').forEach(function (ch) { codes.push(ch.charCodeAt(0)); });
+  for (var code = 0xa1; code <= 0x17f; code++) {
+    if (code !== 0xad) { codes.push(code); }
+  }
+  return codes;
+}());
+
 // Lower-case class names only, in case anything on the way normalises case.
 function glyphClass(ch) {
   if (/[a-z0-9]/.test(ch)) { return 'fm-g-' + ch; }
   if (/[A-Z]/.test(ch)) { return 'fm-g-u' + ch.toLowerCase(); }
-  return GLYPH_PUNCT[ch] ? 'fm-g-' + GLYPH_PUNCT[ch] : null;
+  if (GLYPH_PUNCT[ch]) { return 'fm-g-' + GLYPH_PUNCT[ch]; }
+  return GLYPH_CODES.indexOf(ch.charCodeAt(0)) >= 0 ? 'fm-g-x' + ch.charCodeAt(0).toString(16) : null;
 }
 
 // Text that only the work skin shows. Characters without a glyph are dropped.
@@ -675,8 +882,8 @@ export function classicPageList(page, total) {
   return items;
 }
 
-function htmlPageHead(page, total) {
-  return '<p class="fm-pagehead"><strong>' + classicOnly('(Showing ') +
+function htmlPageHead(page, total, first) {
+  return '<p class="fm-pagehead' + (first ? ' fm-first' : '') + '"><strong>' + classicOnly('(Showing ') +
     '<span class="fm-pagelabel">page ' + page + ' of ' + total + '</span>' + classicOnly(')') + '</strong></p>';
 }
 
@@ -693,11 +900,13 @@ function htmlPageEnd(page, total) {
     }
     parts.push(item === page ? '<span class="fm-pg fm-pg-on">' + item + '</span>' : '<u class="fm-pg">' + item + '</u>');
   });
-  return '<p class="fm-pagenav"><strong>' + classicOnly('End of Page.&nbsp;&nbsp;&nbsp;') +
+  return '<p class="fm-pagenav' + (total > 1 ? '' : ' fm-single') + '"><strong>' + classicOnly('End of Page.&nbsp;&nbsp;&nbsp;') +
     (page > 1 ? '<span class="fm-pg fm-prev"></span>' : '') + parts.join('') +
     (page < total ? '<span class="fm-pg fm-next"></span>' : '') + '</strong></p>';
 }
 
+// Staff, verified and banned members and the OP get a coloured banner; other
+// titles are plain text under the name.
 function htmlBanners(user, isOp) {
   var banners = [];
   if (isOp) {
@@ -705,8 +914,8 @@ function htmlBanners(user, isOp) {
   }
   ((user && user.tags) || []).forEach(function (tag) {
     var kind = bannerKind(tag.name);
-    var cls = kind ? 'fm-bn-' + kind : 'fm-bn' + (hashString(tag.name) % BB_PALETTE.length);
-    banners.push('<span class="fm-banner ' + cls + '">' + classicOnly('(') + escapeHtml(tag.name) + classicOnly(')') + '</span>');
+    banners.push('<span class="' + (kind ? 'fm-banner fm-bn-' + kind : 'fm-rank') + '">' + classicOnly('(') + escapeHtml(tag.name) +
+      classicOnly(')') + '</span>');
   });
   return banners;
 }
@@ -723,27 +932,63 @@ function splitLead(bodyHtml) {
   return m ? { first: m[1], rest: bodyHtml.slice(m[0].length) } : { first: '', rest: bodyHtml };
 }
 
+// An avatar only the skin draws: the member's letter, or their picture over it.
+function htmlAvatar(user) {
+  var name = userName(user);
+  var picture = ao3AvatarClass(user);
+  return '<span class="fm-avatar fm-av' + avatarIndex(name) + (picture ? ' fm-avimg ' + picture : '') + '">' + glyphs(initial(name)) + '</span>';
+}
+
+// Joined, posts and reputation. The labels are in the skin.
+function htmlStats(user, year) {
+  var stats = memberStats(user, year);
+  var line = function (cls, value) {
+    return '<span class="fm-stat ' + cls + '"><span class="fm-sv">' + glyphs(value) + '</span></span>';
+  };
+  return '<span class="fm-stats">' + line('fm-joined', stats.joined) + line('fm-posts', stats.posts) +
+    line('fm-rep ' + (stats.reputation.charAt(0) === '-' ? 'fm-rep-down' : 'fm-rep-up'), stats.reputation) + '</span>';
+}
+
+// Reactions on the left, Reply / Quote / Report on the right.
+function htmlFoot(reactions, isOp) {
+  return '<span class="fm-foot">' + reactions.map(function (r) {
+    return '<span class="fm-react fm-r-' + r.key + '">' + glyphs(r.count) + '</span>';
+  }).join('') + (reactions.length && isOp ? '<span class="fm-react fm-r-add"></span>' : '') +
+    '<span class="fm-btns"><span class="fm-btn fm-btn-reply"></span><span class="fm-btn fm-btn-quote"></span>' +
+    '<span class="fm-btn fm-btn-report"></span></span></span>';
+}
+
+// A picture on a line of its own is shown big, with its file name under it.
+function htmlAttachments(html) {
+  return html.replace(/(^|<p>|<br \/>)<img class="fm-img"( src="([^"]*)"[^>]*\/>)(?=<br \/>|<\/p>|$)/g, function (m, before, rest, src) {
+    return before + '<img class="fm-img fm-img-big"' + rest + '<span class="fm-attach">' + glyphs(attachmentName(src)) + '</span>';
+  });
+}
+
 // One post. Unstyled it is exactly the Classic PHO paragraph:
 //   <strong>►Bagrat </strong> (Original Poster) (Veteran Member)<br />
 //   Replied On Jan 2nd 2011:<br />
 //   first paragraph of the post</p> <p>the rest ...
 // and in a private message "<strong>Bagrat:</strong> first paragraph".
+// Everything else about it is an empty span the skin fills in.
 // `o.lead` is put at the start of the first paragraph (the thread title).
-function htmlPost(post, o, bbToHtml) {
+function htmlPost(post, o, bbToHtml, ctx) {
   var name = userName(post.user);
+  var kind = userKind(post.user);
   // Classic PHO prints a post's line breaks as they are, blank lines included,
   // in one paragraph; AO3 also drops paragraph margins inside a reply's <dd>.
-  var body = splitLead(bbToHtml ? bbToHtml(post.content || '', 'ao3', { lineBreaks: true, colorClass: ao3ColorClass, fontClass: ao3FontClass }) :
-    (post.content ? '<p>' + escapeHtml(post.content).replace(/\r?\n/g, '<br />') + '</p>' : ''));
-  var nameHtml = '<strong class="fm-name">' + (o.reply ? classicOnly('►') : '') + escapeHtml(name) +
-    classicOnly(o.pm ? ':' : ' ') + '</strong>';
-  // With a profile picture the skin draws it over the letter. The span stays
-  // empty, so without the skin nothing of it shows.
-  var avatarImage = ao3AvatarClass(post.user);
-  var user = '<span class="fm-user"><span class="fm-avatar fm-av' + avatarIndex(name) +
-    (avatarImage ? ' fm-avimg ' + avatarImage : '') + '">' + glyphs(initial(name)) + '</span>' +
-    [nameHtml].concat(o.pm ? [] : htmlBanners(post.user, o.isOp)).join(' ') + '</span>';
+  var html = bbToHtml ? bbToHtml(post.content || '', 'ao3', { lineBreaks: true, colorClass: ao3ColorClass, fontClass: ao3FontClass }) :
+    (post.content ? '<p>' + escapeHtml(post.content).replace(/\r?\n/g, '<br />') + '</p>' : '');
+  var body = splitLead(ctx.extras ? htmlAttachments(html) : html);
+  var nameHtml = '<strong class="fm-name' + (kind ? ' fm-name-' + kind : '') + '">' +
+    (o.reply ? classicOnly('►') : '') + escapeHtml(name) + classicOnly(o.pm ? ':' : ' ') + '</strong>';
+  var hasTags = !!(post.user && post.user.tags && post.user.tags.length);
+  var user = '<span class="fm-user">' + htmlAvatar(post.user) +
+    [nameHtml].concat(o.pm ? [] : htmlBanners(post.user, o.isOp)).join(' ') +
+    (o.pm || hasTags ? '' : '<span class="fm-rank fm-rank-none"></span>') +
+    (o.pm || !ctx.extras ? '' : htmlStats(post.user, ctx.year)) + '</span>';
   var num = '<span class="fm-num">' + glyphs(o.number) + '</span>';
+  var foot = htmlFoot(o.pm || !ctx.extras ? [] : postReactions(post, o.number, o.viewCount), !!o.lead);
   var lead;
 
   if (o.pm) {
@@ -754,29 +999,62 @@ function htmlPost(post, o, bbToHtml) {
       (body.first ? FM_BR + body.first : '');
   }
 
+  // The foot goes at the end of the post's last paragraph. A post that ends in
+  // a quote or a list has none, so it gets a paragraph with nothing but empty
+  // spans in it, which takes up no room when the skin is hidden.
+  var rest = body.rest;
+  if (!rest) {
+    lead += foot;
+  } else if (/(^|\n)<p>[^\n]*<\/p>$/.test(rest)) {
+    rest = rest.replace(/<\/p>$/, foot + '</p>');
+  } else {
+    rest += '\n<p class="fm-footp">' + foot + '</p>';
+  }
+
   var tag = o.reply ? 'dd' : 'div';
   return [
     '<' + tag + ' class="fm-post' + (o.cls ? ' ' + o.cls : '') + '">',
     '<p class="fm-lead">' + (o.lead || '') + lead + '</p>',
-    body.rest,
+    rest,
     '</' + tag + '>'
   ].filter(function (line) { return line !== ''; }).join('\n');
 }
 
-function htmlThread(thread, snapshot, bbToHtml) {
-  var info = threadLayout(thread, snapshot.postsPerPage);
+// Under the title: who started it, when, views and replies, and the pages.
+function htmlMeta(thread, info, stats, ctx) {
   var op = thread.op || {};
-  var crumbs = ['Boards'].concat(locationParts(thread.location)).map(escapeHtml).join('<span class="fm-sep"> ► </span>');
+  var item = function (icon, text) { return '<span class="fm-mi fm-mi-' + icon + '">' + glyphs(text) + '</span>'; };
+  var current = info.pages.length ? info.pages[0].page : info.startPage;
+  var pager = info.endPage < 2 ? '' : '<span class="fm-pager">' + topPageList(current, info.endPage).map(function (p) {
+    return p === '…' ? '<span class="fm-pg fm-pg-dots"></span>' :
+      '<span class="fm-pg' + (p === current ? ' fm-pg-on' : '') + '">' + glyphs(p) + '</span>';
+  }).join('') + (current < info.endPage ? '<span class="fm-pg fm-pg-more"></span>' : '') + '</span>';
+  return '<span class="fm-meta">' + item('user', userName(op.user)) + (op.date ? item('clock', op.date) : '') +
+    (ctx.extras ? item('eye', stats.views) + item('comments', stats.replies) : '') + pager + '</span>';
+}
+
+function htmlCrumbs(parts) {
+  return parts.map(function (part, i) {
+    return '<span class="fm-crumb' + (i === parts.length - 1 ? ' fm-crumb-on' : '') + '">' + escapeHtml(part) + '</span>';
+  }).join('<span class="fm-sep">' + classicOnly(' ► ') + '</span>');
+}
+
+function htmlThread(thread, snapshot, bbToHtml, ctx) {
+  var info = threadLayout(thread, snapshot.postsPerPage);
+  var stats = threadStats(thread, snapshot.postsPerPage);
+  var op = thread.op || {};
   var head = '<span class="fm-thead">' +
     '<strong class="fm-title">' + classicOnly('♦ Topic: ') + escapeHtml(thread.name || '') + '</strong>' + FM_BR +
-    '<strong class="fm-crumbs">' + classicOnly('In: ') + crumbs + '</strong>' + FM_BR + '</span>';
+    '<strong class="fm-crumbs">' + classicOnly('In: ') + htmlCrumbs(['Boards'].concat(locationParts(thread.location))) +
+    '<span class="fm-search">' + glyphs(ctx.search) + '</span></strong>' + FM_BR +
+    htmlMeta(thread, info, stats, ctx) + '</span>';
   var out = [];
 
   out.push('<div class="fm-thread">');
-  out.push(htmlPost(op, { isOp: !!op.user, label: 'Posted On', number: 1, lead: head, cls: 'fm-op' }, bbToHtml));
+  out.push(htmlPost(op, { isOp: !!op.user, label: 'Posted On', number: 1, lead: head, cls: 'fm-op', viewCount: stats.viewCount }, bbToHtml, ctx));
 
-  info.pages.forEach(function (page) {
-    out.push(htmlPageHead(page.page, info.endPage));
+  info.pages.forEach(function (page, i) {
+    out.push(htmlPageHead(page.page, info.endPage, i === 0));
     // Classic indents the replies. A <dd> is the one indent AO3 gives without
     // a line beside it (a blockquote has one, and loses its paragraph spacing).
     out.push('<dl class="fm-replies">');
@@ -785,8 +1063,9 @@ function htmlThread(thread, snapshot, bbToHtml) {
         reply: true,
         isOp: sameUser(entry.post.user, op.user),
         label: 'Replied On',
-        number: entry.number
-      }, bbToHtml));
+        number: entry.number,
+        viewCount: stats.viewCount
+      }, bbToHtml, ctx));
     });
     out.push('</dl>');
     out.push(htmlPageEnd(page.page, info.endPage));
@@ -797,7 +1076,7 @@ function htmlThread(thread, snapshot, bbToHtml) {
   return out.join('\n');
 }
 
-function htmlConversation(thread, snapshot, bbToHtml) {
+function htmlConversation(thread, snapshot, bbToHtml, ctx) {
   var out = [];
   out.push('<div class="fm-thread fm-pm">');
   out.push('<p class="fm-pmhead"><strong class="fm-pmfrom">' + classicOnly('♦ ') + 'Private Message ' +
@@ -805,7 +1084,7 @@ function htmlConversation(thread, snapshot, bbToHtml) {
     '<span class="fm-title"><strong class="fm-x">Subject:</strong>' + classicOnly(' ') + '<span class="fm-pm-tag"></span>' +
     escapeHtml(thread.name || '') + '</span></p>');
   conversationEntries(thread).forEach(function (entry) {
-    out.push(htmlPost(entry.post, { pm: true, number: entry.number }, bbToHtml));
+    out.push(htmlPost(entry.post, { pm: true, number: entry.number }, bbToHtml, ctx));
   });
   out.push('<p class="fm-sq" align="center">■</p>');
   out.push('</div>');
@@ -821,28 +1100,30 @@ function htmlConversation(thread, snapshot, bbToHtml) {
 export function ao3Html(snapshot, options) {
   options = options || {};
   var bbToHtml = options.bbToHtml;
-  var forumName = snapshot.forumName || DEFAULT_FORUM_NAME;
-  // Classic PHO always says Parahumans Online; another forum name only shows
-  // with the skin.
-  var welcomeName = forumName === DEFAULT_FORUM_NAME ? escapeHtml(forumName) :
-    classicOnly(escapeHtml(DEFAULT_FORUM_NAME)) + '<span class="fm-fname">' + glyphs(forumName) + '</span>';
-  var notice = ['<strong class="fm-welcome">Welcome to the ' + welcomeName + ' message boards.</strong>',
-    '<span class="fm-login">You are currently logged in, <u>' + escapeHtml(userName(snapshot.perspective)) + '</u></span>',
-    classicOnly('You are viewing:')
-  ].concat(viewingLines(snapshot).map(function (line) {
-    return '<span class="fm-vl">' + classicOnly('• ') + escapeHtml(line) + '</span>';
-  }));
+  var ctx = forumContext(snapshot);
+  var badge = function (text) { return text ? '<span class="fm-badge">' + glyphs(text) + '</span>' : ''; };
+  // The "Welcome to…" notice is Classic PHO's. The forum look hides it: the
+  // header shows who is logged in instead.
+  var notice = ['<strong>Welcome to the ' + escapeHtml(DEFAULT_FORUM_NAME) + ' message boards.</strong>',
+    'You are currently logged in, <u>' + escapeHtml(userName(snapshot.perspective)) + '</u>',
+    'You are viewing:'
+  ].concat(viewingLines(snapshot).map(function (line) { return '• ' + escapeHtml(line); }));
   var out = [];
 
   out.push('<div class="fm-forum">');
-  out.push('<p class="fm-top" align="center">' + classicOnly('■') + '<span class="fm-header"><span class="fm-logo">' + glyphs(forumName) +
-    '</span><span class="fm-navrow"><span class="fm-tab fm-tab-on fm-tab-forums"></span><span class="fm-tab fm-tab-new"></span>' +
-    '<span class="fm-tab fm-tab-members"></span></span></span></p>');
-  out.push('<p class="fm-notice">' + notice.join(FM_BR) + '</p>');
+  out.push('<p class="fm-top" align="center">' + classicOnly('■') + '<span class="fm-header"><span class="fm-brand"><span class="fm-emblem"></span>' +
+    '<span class="fm-names"><span class="fm-logo">' + glyphs(ctx.logo) + '</span>' +
+    (ctx.tagline ? '<span class="fm-tagline">' + glyphs(ctx.tagline) + '</span>' : '') + '</span></span>' +
+    '<span class="fm-navrow">' + NAV_TABS.map(function (tab, i) {
+      return '<span class="fm-tab' + (i === 0 ? ' fm-tab-on' : '') + ' fm-tab-' + tab.toLowerCase() + '"></span>';
+    }).join('') + '<span class="fm-tools"><span class="fm-inbox">' + badge(ctx.badges.inbox) +
+    '</span><span class="fm-bell">' + badge(ctx.badges.alerts) + '</span><span class="fm-me">' + htmlAvatar(snapshot.perspective) + '<span class="fm-myname">' +
+    glyphs(userName(snapshot.perspective)) + '</span></span></span></span></span></p>');
+  out.push('<p class="fm-notice">' + notice.join('<br />') + '</p>');
   out.push('<p class="fm-sq" align="center">■</p>');
 
   (snapshot.threads || []).forEach(function (thread) {
-    out.push(thread.isPrivate ? htmlConversation(thread, snapshot, bbToHtml) : htmlThread(thread, snapshot, bbToHtml));
+    out.push(thread.isPrivate ? htmlConversation(thread, snapshot, bbToHtml, ctx) : htmlThread(thread, snapshot, bbToHtml, ctx));
   });
 
   out.push('</div>');
@@ -878,86 +1159,158 @@ export function workSkinCss(themeName, snapshot) {
     rules.push(selector + ' {\n  ' + body.join(';\n  ') + ';\n}');
   };
 
-  rule('.fm-forum', ['margin: 1.5em 0', 'padding: 0 0 0.75em', 'background: ' + t.page, 'color: ' + t.text,
-    'font-family: ' + sans, 'font-size: 0.95em', 'line-height: 1.5', 'border: 1px solid ' + t.border, 'border-radius: 4px']);
+  var themeKey = THEMES[themeName] ? themeName : DEFAULT_THEME;
+  var raised = blend(t.block, t.text, 0.07);
+  var picture = function (file) { return 'background-image: url(' + FORUM_ASSETS + file + ')'; };
+
+  rule('.fm-forum', ['margin: 1.5em 0', 'padding: 0 0 0.6em', 'background: ' + t.page, 'color: ' + t.text,
+    'font-family: ' + sans, 'font-size: 0.95em', 'line-height: 1.5', 'border: 1px solid ' + t.border, 'border-radius: 4px', 'overflow: hidden']);
   rule('.fm-forum p', ['margin: 0 0 0.75em']);
   rule('.fm-forum a', ['color: ' + t.accent]);
-  // Classic-only text, its line breaks and the ■ separators. Everything the
-  // forum shows as its own block is laid out as one below.
-  rule('.fm-x, .fm-sq, .fm-br', ['display: none']);
+  // Classic-only text, its line breaks, the welcome notice and the ■
+  // separators. Everything the forum shows as its own block is laid out as
+  // one below.
+  rule('.fm-x, .fm-sq, .fm-br, .fm-notice, .fm-first, .fm-single', ['display: none']);
 
-  // The forum header sits in the first ■ line.
-  rule('.fm-forum .fm-top', ['margin: 0', 'text-align: left']);
-  rule('.fm-header', ['display: block', 'background: ' + t.header, 'color: ' + t.headerText, 'border-bottom: 3px solid ' + t.accent,
-    'border-radius: 4px 4px 0 0']);
-  rule('.fm-logo', ['display: block', 'padding: 0.6em 0.9em 0.3em', 'font-size: 1.6em', 'font-weight: bold', 'letter-spacing: 0.02em']);
-  rule('.fm-navrow', ['display: flex', 'flex-wrap: wrap', 'padding: 0 0.6em', 'background: ' + t.tab]);
-  rule('.fm-tab', ['padding: 0.45em 0.8em', 'font-size: 0.9em', 'color: ' + t.headerText]);
-  rule('.fm-tab-on', ['background: ' + t.accent, 'color: ' + t.accentText, 'font-weight: bold']);
-  rule('.fm-tab-forums:before', ['content: "Forums"']);
-  rule('.fm-tab-new:before', ['content: "What’s new"']);
-  rule('.fm-tab-members:before', ['content: "Members"']);
+  // The banner and the nav sit in the first ■ line.
+  rule('.fm-forum .fm-top', ['margin: 0 0 0.2em', 'text-align: left']);
+  rule('.fm-header', ['display: block', 'color: ' + t.headerText]);
+  rule('.fm-brand', ['display: flex', 'align-items: center', 'min-height: 4.6em', 'padding: 0.5em 0.9em', 'background-color: ' + t.header,
+    picture('skyline-' + themeKey + '.jpg'), 'background-repeat: no-repeat', 'background-position: right center', 'background-size: auto 100%']);
+  rule('.fm-emblem', ['display: block', 'flex: 0 0 auto', 'width: 3.5em', 'height: 3.5em', 'margin-right: 0.6em', picture('emblem.png'),
+    'background-repeat: no-repeat', 'background-position: center', 'background-size: contain']);
+  rule('.fm-names', ['display: block', 'min-width: 0']);
+  rule('.fm-logo', ['display: block', 'font-size: 1.7em', 'font-weight: bold', 'font-style: italic', 'line-height: 1.15',
+    'text-transform: uppercase', 'text-shadow: 0 1px 4px ' + t.header]);
+  rule('.fm-tagline', ['display: block', 'font-size: 0.95em', 'font-style: italic', 'line-height: 1.3', 'text-shadow: 0 1px 3px ' + t.header]);
+  rule('.fm-navrow', ['display: flex', 'flex-wrap: wrap', 'align-items: stretch', 'padding: 0 0.5em',
+    'background: linear-gradient(to bottom, ' + blend(t.tab, t.headerText, 0.08) + ' 0%, ' + t.tab + ' 100%)',
+    'border-top: 1px solid ' + blend(t.tab, t.headerText, 0.14), 'border-bottom: 1px solid ' + blend(t.tab, t.headerText, 0.2)]);
+  rule('.fm-tab', ['padding: 0.5em 0.9em', 'color: ' + t.headerText]);
+  rule('.fm-tab-on', ['font-weight: bold',
+    'background: linear-gradient(to bottom, ' + blend(t.tab, t.accent, 0.2) + ' 0%, ' + blend(t.tab, t.accent, 0.42) + ' 100%)']);
+  NAV_TABS.forEach(function (tab) { rule('.fm-tab-' + tab.toLowerCase() + ':before', ['content: "' + tab + '"']); });
+  rule('.fm-tools', ['display: flex', 'align-items: center', 'margin-left: auto', 'padding: 0.25em 0.4em']);
+  rule('.fm-inbox, .fm-bell', ['position: relative', 'display: block', 'width: 1.35em', 'height: 1.35em', 'margin-right: 1.3em', 'background-repeat: no-repeat',
+    'background-position: center', 'background-size: contain']);
+  rule('.fm-inbox', [picture('icon-envelope.png')]);
+  rule('.fm-bell', [picture('icon-bell.png')]);
+  rule('.fm-badge', ['position: absolute', 'top: -0.75em', 'left: 1.15em', 'min-width: 1.05em', 'padding: 0 0.3em', 'font-size: 0.68em',
+    'font-weight: bold', 'line-height: 1.55', 'text-align: center', 'background: #d8343f', 'color: #ffffff', 'border-radius: 3px']);
+  rule('.fm-me', ['display: flex', 'align-items: center']);
+  rule('.fm-myname', ['font-size: 0.85em']);
 
-  rule('.fm-forum .fm-notice', ['margin: 0.75em', 'padding: 0.6em 0.9em', 'background: ' + t.notice, 'border: 1px solid ' + t.border,
-    'border-left: 4px solid ' + t.accent, 'border-radius: 3px']);
-  rule('.fm-welcome, .fm-login', ['display: block']);
-  rule('.fm-vl', ['display: inline-block', 'margin: 0.3em 0.9em 0 0', 'font-size: 0.8em', 'color: ' + t.muted]);
+  rule('.fm-thread', ['margin: 0 0.6em 1.2em']);
+  // Breadcrumbs, title and thread details start inside the first post's
+  // paragraph. They reach out over that post's padding and cover its box in
+  // the page colour, so they look like they're above it.
+  rule('.fm-thead', ['display: flex', 'flex-direction: column', 'margin: -0.7em -0.8em 0.8em -9.7em', 'background: ' + t.page,
+    'border-bottom: 1px solid ' + t.border]);
+  rule('.fm-crumbs', ['order: -1', 'display: flex', 'flex-wrap: wrap', 'align-items: center', 'margin: 0 0 0.7em', 'padding: 0.45em 0.3em',
+    'font-size: 0.9em', 'font-weight: normal', 'border-bottom: 1px solid ' + t.border]);
+  rule('.fm-crumb-on', ['font-weight: bold']);
+  rule('.fm-sep', ['margin: 0 0.6em', 'color: ' + t.muted]);
+  rule('.fm-sep:before', ['content: "›"']);
+  rule('.fm-search', ['margin-left: auto', 'min-width: 8em', 'padding: 0.2em 0.8em 0.2em 2em', 'color: ' + t.muted, 'background-color: ' + t.block,
+    picture('icon-search.png'), 'background-repeat: no-repeat', 'background-position: 0.6em center', 'background-size: 1em 1em',
+    'border: 1px solid ' + blend(t.border, t.text, 0.12), 'border-radius: 4px']);
+  rule('.fm-search:before', ['content: "Search "']);
+  rule('.fm-search:after', ['content: "…"']);
+  rule('.fm-title', ['display: block', 'margin: 0 0.15em 0.2em', 'font-size: 1.6em', 'font-weight: bold', 'line-height: 1.25', 'color: ' + t.text]);
+  rule('.fm-meta', ['display: flex', 'flex-wrap: wrap', 'align-items: center', 'margin: 0 0.3em 0.5em', 'font-size: 0.9em', 'color: ' + t.muted]);
+  rule('.fm-mi', ['margin-right: 1.1em', 'padding-left: 1.45em', 'background-repeat: no-repeat', 'background-position: left center',
+    'background-size: 1.05em 1.05em']);
+  ['user', 'clock', 'eye', 'comments'].forEach(function (icon) { rule('.fm-mi-' + icon, [picture('icon-' + icon + '.png')]); });
+  rule('.fm-mi-eye:after', ['content: " views"']);
+  rule('.fm-mi-comments:after', ['content: " replies"']);
+  rule('.fm-pager', ['display: flex', 'margin: 0.2em 0 0.2em auto']);
 
-  rule('.fm-thread', ['margin: 1.25em 0.75em 0.75em']);
-  // The thread title is the header strip of the first post's box: it starts
-  // inside that post's first paragraph, so it reaches out over the padding.
-  rule('.fm-thead', ['display: flex', 'flex-direction: column', 'margin: -0.6em -0.9em 0.6em -9.4em', 'padding: 0.5em 0.9em 0.6em',
-    'background: ' + t.notice, 'border-bottom: 1px solid ' + t.border]);
   rule('.fm-forum .fm-pmhead', ['display: flex', 'flex-direction: column', 'margin: 0 0 0.6em']);
-  rule('.fm-crumbs, .fm-pmfrom', ['order: -1', 'display: block', 'font-size: 0.8em', 'font-weight: normal', 'color: ' + t.muted]);
-  rule('.fm-crumbs:before', ['content: "Forums ► "']);
-  rule('.fm-pmfrom:before', ['content: "Inbox ► "']);
-  rule('.fm-title', ['display: block', 'margin: 0.2em 0 0', 'font-size: 1.45em', 'font-weight: normal', 'line-height: 1.3', 'color: ' + t.text]);
-  rule('.fm-pm-tag:before', ['content: "Private"']);
-  rule('.fm-pm-tag', ['display: inline-block', 'margin-right: 0.4em', 'padding: 0.1em 0.45em', 'vertical-align: middle',
-    'font-size: 0.55em', 'font-weight: bold', 'letter-spacing: 0.05em', 'text-transform: uppercase',
+  rule('.fm-pmfrom', ['order: -1', 'display: block', 'margin: 0 0 0.7em', 'padding: 0.45em 0.3em', 'font-size: 0.9em', 'font-weight: normal',
+    'border-bottom: 1px solid ' + t.border]);
+  rule('.fm-pmfrom:before', ['content: "Inbox › "', 'color: ' + t.muted]);
+  rule('.fm-pm-tag', ['display: inline-block', 'margin-right: 0.6em', 'padding: 0.1em 0.45em', 'vertical-align: middle',
+    'font-size: 0.5em', 'letter-spacing: 0.05em', 'text-transform: uppercase',
     'background: ' + t.accent, 'color: ' + t.accentText, 'border-radius: 3px']);
-  rule('.fm-pm .fm-post', ['border-left: 3px solid ' + t.accent]);
+  rule('.fm-pm-tag:before', ['content: "Private"']);
 
   // The replies' list, which AO3 indents; the forum doesn't.
   rule('.fm-forum .fm-replies', ['margin: 0', 'padding: 0', 'border: none']);
 
-  rule('.fm-forum .fm-pagehead, .fm-forum .fm-pagenav', ['margin: 0.6em 0', 'font-size: 0.8em', 'color: ' + t.muted]);
+  rule('.fm-forum .fm-pagehead, .fm-forum .fm-pagenav', ['margin: 0.6em 0', 'font-size: 0.9em']);
   rule('.fm-pagehead strong, .fm-pagenav strong', ['font-weight: normal']);
+  rule('.fm-pagehead', ['padding: 0.25em 0.8em', 'text-align: center', 'color: ' + t.muted, 'background: ' + t.notice,
+    'border: 1px solid ' + t.border, 'border-radius: 4px']);
   rule('.fm-pagelabel', ['display: inline-block']);
   rule('.fm-pagelabel:first-letter', ['text-transform: uppercase']);
   rule('.fm-pagenav', ['text-align: right']);
-  rule('.fm-pg', ['display: inline-block', 'min-width: 1.2em', 'margin: 0 0 0.25em 0.2em', 'padding: 0.15em 0.5em',
-    'text-align: center', 'text-decoration: none', 'background: ' + t.block, 'border: 1px solid ' + t.border,
-    'border-radius: 3px', 'color: ' + t.accent]);
-  rule('.fm-pg-on', ['background: ' + t.accent, 'border-color: ' + t.accent, 'color: ' + t.accentText, 'font-weight: bold']);
+  rule('.fm-pg', ['display: inline-block', 'min-width: 1em', 'margin: 0 0 0 -1px', 'padding: 0.15em 0.6em', 'text-align: center',
+    'text-decoration: none', 'background: ' + t.block, 'border: 1px solid ' + blend(t.border, t.text, 0.12), 'color: ' + t.text]);
+  rule('.fm-pg-on', ['font-weight: bold', 'background: ' + blend(t.block, t.accent, 0.4)]);
   rule('.fm-pg-gap', ['margin: 0 0.2em', 'color: ' + t.muted]);
+  rule('.fm-pg-dots:before', ['content: "…"']);
+  rule('.fm-pg-more:before', ['content: "›"']);
   rule('.fm-prev:before', ['content: "‹ Prev"']);
   rule('.fm-next:before', ['content: "Next ›"']);
 
-  // A post is the Classic paragraph(s) in a box. The user column floats out
-  // into the box's left padding; its huge bottom padding, cancelled by the
-  // same negative margin, carries its background to the bottom of the box,
-  // which clips it (overflow: hidden also makes the box wrap the column).
-  rule('.fm-post', ['overflow: hidden', 'margin: 0 0 0.6em', 'padding: 0.6em 0.9em 0.6em 9.4em', 'background: ' + t.block,
-    'border: 1px solid ' + t.border, 'border-radius: 3px', 'word-wrap: break-word']);
-  rule('.fm-user', ['float: left', 'display: block', 'box-sizing: border-box', 'width: 8.5em', 'margin: -0.6em 0 -999em -9.4em',
-    'padding: 0.75em 0.4em 999em', 'background: ' + t.user, 'border-right: 1px solid ' + t.border, 'text-align: center',
-    'line-height: 1.4']);
-  rule('.fm-avatar', ['display: block', 'width: 2.3em', 'height: 2.3em', 'margin: 0 auto 0.15em', 'line-height: 2.3em',
-    'font-size: 1.9em', 'font-weight: bold', 'text-align: center', 'color: #ffffff', 'border-radius: 4px']);
-  rule('.fm-name', ['display: block', 'font-weight: bold', 'font-size: 1.05em', 'color: ' + t.accent]);
-  rule('.fm-banner', ['display: block', 'margin: 0.3em auto 0', 'padding: 0.1em 0.4em', 'font-size: 0.72em', 'font-weight: bold',
+  // A post is the Classic paragraph(s) in a box. The box's background paints
+  // the member column and the line beside it all the way down; the member's
+  // details float out into the box's left padding, on top of that.
+  rule('.fm-forum .fm-post', ['overflow: hidden', 'margin: 0 0 0.6em', 'padding: 0.7em 0.8em 0.7em 9.7em',
+    'background: linear-gradient(to right, ' + t.user + ' 8.95em, ' + t.border + ' 8.95em, ' + t.border + ' 9.02em, ' + t.block + ' 9.02em)',
+    'border: 1px solid ' + t.border, 'border-radius: 5px', 'word-wrap: break-word']);
+  rule('.fm-forum .fm-op', ['border: none', 'box-shadow: inset 0 0 0 1px ' + t.border]);
+  rule('.fm-pm .fm-post', ['border-left: 3px solid ' + t.accent]);
+  rule('.fm-user', ['float: left', 'display: block', 'box-sizing: border-box', 'width: 8.95em', 'margin: 0 0 0 -9.7em',
+    'padding: 0.1em 0.6em 0.6em', 'line-height: 1.4']);
+  rule('.fm-avatar', ['display: block', 'width: 2.1em', 'height: 2.1em', 'margin: 0 0 0.2em', 'line-height: 2.1em',
+    'font-size: 1.6em', 'font-weight: bold', 'text-align: center', 'color: #ffffff', 'border-radius: 50%',
+    'box-shadow: 0 0 0 1px ' + blend(t.user, t.text, 0.3)]);
+  rule('.fm-op .fm-avatar', ['font-size: 2.3em']);
+  rule('.fm-me .fm-avatar', ['margin: 0 0.6em 0 0', 'font-size: 0.8em']);
+  rule('.fm-name', ['display: block', 'font-weight: bold', 'font-size: 1.05em', 'line-height: 1.3', 'color: ' + t.text]);
+  rule('.fm-name-mod', ['color: #e46a6a']);
+  rule('.fm-name-banned', ['color: ' + t.muted, 'text-decoration: line-through']);
+  rule('.fm-rank', ['display: block', 'font-size: 0.85em']);
+  rule('.fm-rank-none:before', ['content: "Registered Member"']);
+  rule('.fm-banner', ['display: inline-block', 'margin: 0.25em 0.2em 0 0', 'padding: 0.05em 0.5em', 'font-size: 0.75em', 'font-weight: bold',
     'line-height: 1.5', 'color: #ffffff', 'border-radius: 3px']);
-  rule('.fm-attr', ['display: block', 'padding-bottom: 0.4em', 'margin-bottom: 0.6em', 'border-bottom: 1px solid ' + t.border,
-    'font-size: 0.8em', 'color: ' + t.muted]);
+  rule('.fm-stats', ['display: block', 'margin-top: 0.6em', 'font-size: 0.8em']);
+  rule('.fm-stat', ['display: flex', 'flex-wrap: wrap', 'justify-content: space-between']);
+  rule('.fm-sv', ['white-space: nowrap']);
+  rule('.fm-joined:before', ['content: "Joined:"']);
+  rule('.fm-posts:before', ['content: "Posts:"']);
+  rule('.fm-rep:before', ['content: "Reputation:"']);
+  rule('.fm-rep-up .fm-sv', ['color: ' + (themeKey === 'daylight' ? '#3f8f2f' : '#8fc46a')]);
+  rule('.fm-rep-down .fm-sv', ['color: #e46a6a']);
+  rule('.fm-attr', ['display: block', 'overflow: hidden', 'padding-bottom: 0.35em', 'margin-bottom: 0.6em', 'border-bottom: 1px solid ' + t.border,
+    'font-size: 0.87em', 'color: ' + t.muted]);
+  rule('.fm-op .fm-attr', ['display: none']);
   rule('.fm-num', ['float: right']);
   rule('.fm-num:before', ['content: "#"']);
-  rule('.fm-post:after', ['content: "Report Like Quote Reply"', 'display: block', 'margin-top: 0.6em', 'font-size: 0.75em',
-    'color: ' + t.muted, 'text-align: right', 'word-spacing: 1em']);
+
+  rule('.fm-forum .fm-footp', ['margin: 0']);
+  rule('.fm-foot', ['display: flex', 'flex-wrap: wrap', 'align-items: center', 'margin: 1.1em 0 -0.6em', 'font-size: 0.87em', 'line-height: 1.5']);
+  rule('.fm-react', ['margin: 0 0.5em 0.3em 0', 'padding: 0.2em 0.75em', 'background: ' + raised,
+    'border: 1px solid ' + blend(t.border, t.text, 0.15), 'border-radius: 1.2em']);
+  REACTIONS.forEach(function (r) { rule('.fm-r-' + r.key + ':before', ['content: "' + r.css + '"', 'margin-right: 0.45em']); });
+  rule('.fm-r-add:before', ['content: "+"']);
+  rule('.fm-btns', ['display: flex', 'flex-wrap: wrap', 'margin-left: auto']);
+  rule('.fm-btn', ['margin: 0 0.35em 0.3em 0', 'padding: 0.15em 0.6em', 'background-color: ' + raised,
+    'border: 1px solid ' + blend(t.border, t.text, 0.2), 'border-radius: 4px']);
+  rule('.fm-btn-reply, .fm-btn-quote', ['padding-left: 1.9em', 'background-repeat: no-repeat', 'background-position: 0.6em center',
+    'background-size: 0.95em 0.95em']);
+  rule('.fm-btn-reply', [picture('icon-reply.png')]);
+  rule('.fm-btn-quote', [picture('icon-quote.png')]);
+  rule('.fm-btn-reply:before', ['content: "Reply"']);
+  rule('.fm-btn-quote:before', ['content: "Quote"']);
+  rule('.fm-btn-report:before', ['content: "Report"']);
+  rule('.fm-img-big', ['display: block', 'margin: 0.5em auto 0']);
+  rule('.fm-attach', ['display: block', 'width: auto', 'text-align: left', 'margin: 0.3em 0 0', 'padding-left: 1.6em', 'font-size: 0.9em', 'color: ' + t.muted,
+    picture('icon-download.png'), 'background-repeat: no-repeat', 'background-position: left center', 'background-size: 1.05em 1.05em']);
 
   BB_PALETTE.forEach(function (color, i) {
-    rule('.fm-av' + i + ', .fm-bn' + i, ['background: ' + color]);
+    rule('.fm-av' + i, ['background-color: ' + color]);
   });
   rule('.fm-bn-op', ['background: ' + t.accent, 'color: ' + t.accentText]);
   rule('.fm-bn-mod', ['background: #d64545']);
@@ -1023,6 +1376,9 @@ export function workSkinCss(themeName, snapshot) {
   });
   '0123456789'.split('').forEach(function (ch) { glyphRule('fm-g-' + ch, ch); });
   Object.keys(GLYPH_PUNCT).forEach(function (ch) { glyphRule('fm-g-' + GLYPH_PUNCT[ch], ch); });
+  GLYPH_CODES.forEach(function (code) {
+    rules.push('.fm-g-x' + code.toString(16) + ':before { content: "\\' + code.toString(16) + '"; }');
+  });
 
   // Members' profile pictures, for this interlude only. AO3 leaves the work
   // skin out when a reader hides the creator's style and in every download,
@@ -1097,7 +1453,7 @@ function flBodyStyles(t) {
     'bb-media': 'margin: 0.5em 0',
     'bb-mention': 'color: ' + t.accent + '; font-weight: bold',
     'bb-fakelink': 'color: ' + t.accent + '; cursor: default',
-    'bb-list': 'margin: 0.3em 0 0.6em; padding-left: 1.6em',
+    'bb-list': 'margin: 0 0 0 1.6em; padding: 0',
     'bb-align-center': 'text-align: center',
     'bb-align-right': 'text-align: right',
     'bb-align-left': 'text-align: left',
@@ -1116,6 +1472,10 @@ function flBodyStyles(t) {
 function flTagStyles(t) {
   return {
     a: 'color: ' + t.accent,
+    // fiction.live's stylesheet takes the bullets off every <li>, but its
+    // editor moves a list's style onto the items, which puts them back.
+    ul: 'list-style-type: disc',
+    ol: 'list-style-type: decimal',
     pre: 'margin: 0; padding: 0.5em 0.7em; white-space: pre-wrap; font-family: ' + FL_MONO + '; background: transparent; border: none; color: ' + t.text,
     td: 'padding: 0.4em 0.6em; border: 1px solid ' + t.border + '; vertical-align: middle',
     th: 'padding: 0.4em 0.6em; border: 1px solid ' + t.border + '; vertical-align: middle; font-weight: bold; text-align: center; background: ' + t.quote
@@ -1156,89 +1516,178 @@ export function fictionLiveBody(html, theme) {
   });
 }
 
-function flStyle(parts) {
-  return ' style="' + parts.join('; ') + '"';
+// Text loose beside a block (a quote, a list, a picture) gets a <p> from the
+// editor, with a paragraph's margins. Put each such run in a <div> instead.
+function flRuns(html) {
+  var out = [];
+  var run = '';
+  var open = [];
+  var blocks = false;
+  var flush = function () {
+    if (run) { out.push('<div>' + run + '</div>'); }
+    run = '';
+  };
+  (html.match(/<[^>]+>|[^<]+/g) || []).forEach(function (piece) {
+    var tag = /^<(\/?)([a-z0-9-]+)/i.exec(piece);
+    var isBlock = !!tag && /^(div|ul|ol|li|table|thead|tbody|tr|td|th|pre|hr|h[1-6]|blockquote|p)$/i.test(tag[2]);
+    var isVoid = !!tag && FL_VOID[tag[2].toLowerCase()];
+    if (isBlock && !tag[1] && !open.length) { flush(); blocks = true; }
+    run += piece;
+    if (tag && tag[1]) { open.pop(); } else if (tag && !isVoid) { open.push(tag[2]); }
+    // A block at the top level has just ended.
+    if (isBlock && !open.length) { out.push(run); run = ''; }
+  });
+  flush();
+  return blocks ? out.join('') : html;
 }
 
-function flAvatar(user, style, t) {
+function flStyle(parts) {
+  return ' style="' + escapeHtml(parts.join('; ')) + '"';
+}
+
+function flImage(url, styles) {
+  return '<img src="' + escapeHtml(url) + '"' + flStyle(styles) + ' />';
+}
+
+// A picture on its own. The editor puts a loose <img> beside blocks in a new
+// <p>, with a paragraph's margins; in a box of its own it's left alone.
+function flPicture(url, box, styles) {
+  return '<div' + flStyle(box) + '>' + flImage(url, ['display: block', 'margin: 0'].concat(styles)) + '</div>';
+}
+
+// A small picture before a label. Inline images keep their place in a line.
+function flIcon(name, size, margin) {
+  return flImage(FORUM_ASSETS + 'icon-' + name + '.png', ['display: inline-block', 'width: ' + (size || 1) + 'em', 'height: ' + (size || 1) + 'em',
+    'margin: ' + (margin || '0 0.35em 0 0'), 'vertical-align: -0.12em']);
+}
+
+function flAvatar(user, style, size, margin) {
   var name = userName(user);
   var url = customAvatarUrl(user) || avatarUrl(name, style);
-  var box = ['display: block', 'width: 4.4em', 'height: 4.4em', 'margin: 0 auto 0.3em', 'border-radius: 4px'];
+  var box = ['display: block', 'width: ' + size + 'em', 'height: ' + size + 'em', 'margin: ' + margin, 'border-radius: 50%'];
   if (url) {
-    return '<img src="' + escapeHtml(url) + '"' + flStyle(box.concat(['object-fit: cover', 'max-width: 100%'])) + ' />';
+    return flPicture(url, box.concat(['overflow: hidden']), ['width: ' + size + 'em', 'height: ' + size + 'em', 'object-fit: cover', 'border-radius: 50%']);
   }
-  return '<div' + flStyle(box.concat(['line-height: 4.4em', 'font-size: 1em', 'text-align: center', 'background: ' + BB_PALETTE[avatarIndex(name)],
-    'color: #ffffff'])) + '><span style="font-size: 2.2em; font-weight: bold">' + escapeHtml(initial(name)) + '</span></div>';
+  return '<div' + flStyle(box.concat(['line-height: ' + size + 'em', 'text-align: center', 'background: ' + BB_PALETTE[avatarIndex(name)],
+    'color: #ffffff'])) + '><span style="font-size: ' + (size / 2).toFixed(1) + 'em"><strong>' + escapeHtml(initial(name)) + '</strong></span></div>';
 }
 
 function flName(user, t) {
   var kind = userKind(user);
-  var color = kind === 'banned' ? '#8a8a8a' : kind === 'mod' ? '#d64545' : t.accent;
-  return '<div' + flStyle(['font-size: 1.05em', 'color: ' + color, 'overflow-wrap: break-word',
+  var color = kind === 'banned' ? t.muted : kind === 'mod' ? '#e46a6a' : t.text;
+  return '<div' + flStyle(['font-size: 1.1em', 'line-height: 1.3', 'color: ' + color, 'overflow-wrap: break-word',
     kind === 'banned' ? 'text-decoration: line-through' : 'text-decoration: none']) + '><strong>' + escapeHtml(userName(user)) + '</strong></div>';
 }
 
-function flBanners(user, isOp, t) {
-  var banners = [];
-  var banner = function (label, bg, fg) {
-    banners.push('<div' + flStyle(['display: inline-block', 'margin: 0.3em 0.1em 0', 'padding: 0.1em 0.5em', 'font-size: 0.72em',
-      'line-height: 1.5', 'border-radius: 3px', 'background: ' + bg, 'color: ' + fg]) + '><strong>' + escapeHtml(label) + '</strong></div>');
+// Staff, verified and banned members and the OP get a coloured banner; other
+// titles are plain text.
+function flTitles(user, isOp, t) {
+  var out = [];
+  var plain = function (label) {
+    out.push('<div' + flStyle(['font-size: 0.85em', 'color: ' + t.text]) + '>' + escapeHtml(label) + '</div>');
   };
+  var banner = function (label, bg, fg) {
+    out.push('<div><span' + flStyle(['display: inline-block', 'margin: 0.25em 0 0', 'padding: 0.05em 0.5em', 'font-size: 0.75em', 'line-height: 1.5',
+      'border-radius: 3px', 'background: ' + bg, 'color: ' + fg]) + '><strong>' + escapeHtml(label) + '</strong></span></div>');
+  };
+  var tags = (user && user.tags) || [];
   if (isOp) { banner('Original Poster', t.accent, t.accentText); }
-  ((user && user.tags) || []).forEach(function (tag) {
+  tags.forEach(function (tag) {
     var kind = bannerKind(tag.name);
-    var bg = kind === 'mod' ? '#d64545' : kind === 'verified' ? '#3a8fd6' : kind === 'banned' ? '#8a8a8a' :
-      BB_PALETTE[hashString(tag.name) % BB_PALETTE.length];
-    banner(tag.name, bg, '#ffffff');
+    if (kind) { banner(tag.name, kind === 'mod' ? '#d64545' : kind === 'verified' ? '#3a8fd6' : '#8a8a8a', '#ffffff'); } else { plain(tag.name); }
   });
-  return banners.join('<br />');
+  if (!tags.length) { plain('Registered Member'); }
+  return out.join('');
 }
 
-function flPost(post, o, t, options) {
+function flStats(user, year, t, themeKey) {
+  var stats = memberStats(user, year);
+  var down = stats.reputation.charAt(0) === '-';
+  var line = function (label, value, color) {
+    return '<div' + flStyle(['display: flex', 'justify-content: space-between', 'color: ' + t.text]) + '><span style="margin-right: 0.6em">' + label +
+      '</span><span' + flStyle(['margin-left: auto', 'white-space: nowrap'].concat(color ? ['color: ' + color] : [])) + '>' + escapeHtml(value) + '</span></div>';
+  };
+  return '<div' + flStyle(['flex: 1 1 100%', 'margin-top: 0.6em', 'font-size: 0.8em']) + '>' + line('Joined:', stats.joined) + line('Posts:', stats.posts) +
+    line('Reputation:', stats.reputation, down ? '#e46a6a' : themeKey === 'daylight' ? '#3f8f2f' : '#8fc46a') + '</div>';
+}
+
+// Reactions on the left, Reply / Quote / Report on the right. Spaces between
+// the chips keep the editor from merging them.
+function flFoot(reactions, isOp, t) {
+  var raised = blend(t.block, t.text, 0.07);
+  var chip = function (text) {
+    return '<span' + flStyle(['display: inline-block', 'margin: 0 0.3em 0.3em 0', 'padding: 0.2em 0.75em', 'background: ' + raised,
+      'border: 1px solid ' + blend(t.border, t.text, 0.15), 'border-radius: 1.2em', 'color: ' + t.text]) + '>' + text + '</span>';
+  };
+  var button = function (label, icon) {
+    return '<span' + flStyle(['display: inline-block', 'margin: 0 0 0.3em 0.2em', 'padding: 0.15em 0.65em', 'background: ' + raised,
+      'border: 1px solid ' + blend(t.border, t.text, 0.2), 'border-radius: 4px', 'color: ' + t.text]) + '>' + (icon || '') + label + '</span>';
+  };
+  var chips = reactions.map(function (r) { return chip(r.emoji + ' ' + escapeHtml(r.count)); });
+  if (chips.length && isOp) { chips.push(chip('+')); }
+  return '<div' + flStyle(['display: flex', 'flex-wrap: wrap', 'align-items: center', 'margin-top: 1.1em', 'font-size: 0.9em']) + '>' +
+    (chips.length ? '<div style="margin-right: 1em">' + chips.join(' ') + '</div>' : '') +
+    '<div style="margin-left: auto">' + [button('Reply', flIcon('reply', 0.9)), button('Quote', flIcon('quote', 0.9)), button('Report')].join(' ') +
+    '</div></div>';
+}
+
+// A picture on a line of its own is centred, with its file name under it. The
+// marker is for the line break after it, which the new block makes spare. Not in
+// a spoiler: fiction.live's <spoiler> breaks with blocks inside.
+function flAttachments(html, t) {
+  return html.replace(/(^|<br \/>|<div\b[^>]*>)(<img src="([^"]*)" style="(?:width: \d+px; )?)max-width: 100%; margin: 0\.3em 0(" \/>)(?=<br \/>|<\/div>|$)/g, function (m, before, open, src, close) {
+    return before + '<div style="text-align: center">' + open + 'max-width: 100%; margin: 0.5em auto 0' + close + '</div><div' +
+      flStyle(['margin: 0.3em 0 0', 'text-align: left', 'font-size: 0.9em', 'color: ' + t.muted]) + '>' + flIcon('download') + escapeHtml(attachmentName(src)) + '</div>\u0000';
+  }).replace(/\u0000(<br \/>)?/g, '');
+}
+
+function flPost(post, o, t, options, ctx) {
   var bbToHtml = options.bbToHtml;
   var body = post.content ? (bbToHtml ? fictionLiveBody(bbToHtml(post.content, 'xf'), options.theme) :
     escapeHtml(post.content).replace(/\r?\n/g, '<br />')) : '';
+  var extras = ctx.extras && !o.pm;
+  body = flRuns(ctx.extras ? flAttachments(body, t) : body);
+  // The member column sits beside the post, or above it when there's no room.
   return '<div' + flStyle(['display: flex', 'flex-wrap: wrap', 'margin: 0 0 0.6em', 'background: ' + t.block, 'border: 1px solid ' + t.border,
-      'border-radius: 3px', 'overflow: hidden'].concat(o.pm ? ['box-shadow: inset 3px 0 0 ' + t.accent] : [])) + '>' +
-    '<div' + flStyle(['flex: 1 0 8.5em', 'min-width: 0', 'padding: 0.75em 0.5em', 'background: ' + t.user, 'box-shadow: inset -1px 0 0 ' + t.border,
-      'text-align: center']) + '>' +
-      flAvatar(post.user, options.avatars, t) + flName(post.user, t) + (o.pm ? '' : flBanners(post.user, o.isOp, t)) +
+      'border-radius: 5px', 'overflow: hidden'].concat(o.pm ? ['box-shadow: inset 3px 0 0 ' + t.accent] : [])) + '>' +
+    '<div' + flStyle(['flex: 1 0 9.7em', 'box-sizing: border-box', 'min-width: 0', 'padding: 0.8em', 'display: flex', 'flex-wrap: wrap',
+      'align-content: flex-start', 'line-height: 1.4', 'background: ' + t.user, 'box-shadow: inset -1px 0 0 ' + t.border]) + '>' +
+      flAvatar(post.user, options.avatars, o.op ? 4.8 : 3.4, '0 0.7em 0.3em 0') +
+      '<div style="flex: 1 1 7em; min-width: 0">' + flName(post.user, t) + (o.pm ? '' : flTitles(post.user, o.isOp, t)) + '</div>' +
+      (extras ? flStats(post.user, ctx.year, t, options.theme) : '') +
     '</div>' +
-    '<div' + flStyle(['flex: 999 1 22em', 'min-width: 0', 'padding: 0.6em 0.9em', 'display: flex', 'flex-direction: column']) + '>' +
-      '<div' + flStyle(['display: flex', 'justify-content: space-between', 'padding-bottom: 0.4em', 'margin-bottom: 0.6em',
-        'box-shadow: inset 0 -1px 0 ' + t.border, 'font-size: 0.8em', 'color: ' + t.muted]) + '>' +
-        '<span style="margin-right: 1em">' + escapeHtml(post.date || '') + '</span><span style="margin-left: auto">#&#8203;' + o.number + '</span></div>' +
+    '<div' + flStyle(['flex: 999 1 22em', 'min-width: 0', 'padding: 0.7em 1em', 'display: flex', 'flex-direction: column']) + '>' +
+      (o.op ? '' : '<div' + flStyle(['display: flex', 'justify-content: space-between', 'padding-bottom: 0.35em', 'margin-bottom: 0.6em',
+        'box-shadow: inset 0 -1px 0 ' + t.border, 'font-size: 0.87em', 'color: ' + t.muted]) + '>' +
+        '<span style="margin-right: 1em">' + escapeHtml(post.date || '') + '</span><span style="margin-left: auto">#&#8203;' + o.number + '</span></div>') +
       '<div' + flStyle(['flex: 1 0 auto', 'overflow-wrap: break-word', 'color: ' + t.text]) + '>' + body + '</div>' +
-      '<div' + flStyle(['margin-top: 0.6em', 'font-size: 0.75em', 'color: ' + t.muted, 'text-align: right', 'word-spacing: 1em']) +
-        '>Report Like Quote Reply</div>' +
+      flFoot(extras ? postReactions(post, o.number, o.viewCount) : [], o.op, t) +
     '</div>' +
   '</div>';
 }
 
 function flPageChip(label, current, t) {
-  return '<span' + flStyle(['display: inline-block', 'min-width: 1.2em', 'margin: 0 0 0.25em 0.2em', 'padding: 0.15em 0.5em', 'text-align: center',
-    'border-radius: 3px', 'border: 1px solid ' + (current ? t.accent : t.border), 'background: ' + (current ? t.accent : t.block),
-    'color: ' + (current ? t.accentText : t.accent)]) + '>' + (current ? '<strong>' + label + '</strong>' : label) + '</span>';
+  return '<span' + flStyle(['display: inline-block', 'min-width: 1em', 'margin: 0', 'padding: 0.15em 0.6em', 'text-align: center', 'border-radius: 3px',
+    'border: 1px solid ' + blend(t.border, t.text, 0.12), 'background: ' + (current ? blend(t.block, t.accent, 0.4) : t.block), 'color: ' + t.text]) + '>' +
+    (current ? '<strong>' + label + '</strong>' : label) + '</span>';
 }
 
-// The page row: "Page 2 of 5" on the left, page links on the right. With
-// scripting, links to pages in this interlude are {button}s.
+// Spaces between the chips: the editor merges neighbouring spans that have the
+// same style, which would fuse "2" and "›" into one chip.
+function flPager(page, total, t, words) {
+  var chips = [];
+  if (words && page > 1) { chips.push(flPageChip('‹ Prev', false, t)); }
+  (words ? pageList : topPageList)(page, total).forEach(function (p) { chips.push(flPageChip(String(p), p === page, t)); });
+  if (page < total) { chips.push(flPageChip(words ? 'Next ›' : '›', false, t)); }
+  return chips.join(' ');
+}
+
+// The row under a page's posts. With scripting, links to the pages in this
+// interlude are {button}s.
 function flPageNav(page, info, t, variable) {
-  var have = {};
-  info.pages.forEach(function (p) { have[p.page] = true; });
-  var left = '<span style="margin-right: 1em">Page ' + page + ' of ' + info.endPage + '</span>';
-  var row = ['display: flex', 'flex-wrap: wrap', 'justify-content: space-between', 'align-items: center', 'margin: 0.6em 0', 'font-size: 0.8em',
-    'color: ' + t.muted];
+  if (info.endPage < 2) { return ''; }
   if (!variable) {
-    var chips = [];
-    if (page > 1) { chips.push(flPageChip('‹ Prev', false, t)); }
-    pageList(page, info.endPage).forEach(function (p) {
-      chips.push(p === '…' ? '<span style="margin: 0 0.2em">…</span>' : flPageChip(String(p), p === page, t));
-    });
-    if (page < info.endPage) { chips.push(flPageChip('Next ›', false, t)); }
-    // Spaces between the chips: the editor merges neighbouring spans that have
-    // the same style, which would fuse "2" and "Next ›" into one chip.
-    return '<div' + flStyle(row) + '>' + left + '<span style="margin-left: auto">' + chips.join(' ') + '</span></div>';
+    return '<div' + flStyle(['margin: 0.6em 0', 'font-size: 0.9em', 'text-align: right']) + '>' + flPager(page, info.endPage, t, true) + '</div>';
   }
   var buttons = [];
   var prev = null;
@@ -1257,33 +1706,68 @@ function flPageNav(page, info, t, variable) {
     if (p.page !== page) { buttons.push(go(String(p.page), p.page)); }
   });
   if (next !== null) { buttons.push(go('Next ›', next)); }
-  return '<div' + flStyle(row) + '>' + left + '</div>' + (buttons.length ? flCode(buttons.join('')) : '');
+  return '<div' + flStyle(['margin: 0.6em 0', 'font-size: 0.9em', 'color: ' + t.muted]) + '>Page ' + page + ' of ' + info.endPage + '</div>' +
+    (buttons.length ? flCode(buttons.join('')) : '');
 }
 
-function flThread(thread, snapshot, t, options, index) {
-  var info = threadLayout(thread, snapshot.postsPerPage);
+// Breadcrumbs with the search box.
+function flCrumbs(parts, search, t) {
+  return '<div' + flStyle(['display: flex', 'flex-wrap: wrap', 'align-items: center', 'margin: 0 0 0.7em', 'padding: 0.45em 0.3em', 'font-size: 0.9em',
+      'box-shadow: inset 0 -1px 0 ' + t.border]) + '>' +
+    '<div style="margin-right: 1em">' + parts.map(function (part, i) {
+      return i === parts.length - 1 ? '<strong>' + escapeHtml(part) + '</strong>' : escapeHtml(part);
+    }).join('<span style="color: ' + t.muted + '">&nbsp; › &nbsp;</span>') + '</div>' +
+    (search ? '<div' + flStyle(['margin-left: auto', 'min-width: 10em', 'padding: 0.2em 0.6em', 'background: ' + t.block, 'color: ' + t.muted,
+      'border: 1px solid ' + blend(t.border, t.text, 0.12), 'border-radius: 4px']) + '>' + flIcon('search') + 'Search ' + escapeHtml(search) + '…</div>' : '') +
+    '</div>';
+}
+
+function flTitle(html, t) {
+  return '<div' + flStyle(['margin: 0 0.15em 0.2em', 'font-size: 1.6em', 'line-height: 1.25', 'color: ' + t.text]) + '>' + html + '</div>';
+}
+
+function flMeta(thread, info, stats, t, ctx, variable) {
   var op = thread.op || {};
-  var crumbs = ['Forums', 'Boards'].concat(locationParts(thread.location)).map(escapeHtml).join(' ► ');
+  var item = function (icon, text) {
+    return '<span style="display: inline-block; margin: 0 0.7em 0 0">' + flIcon(icon) + escapeHtml(text) + '</span>';
+  };
+  var items = [item('user', userName(op.user))];
+  if (op.date) { items.push(item('clock', op.date)); }
+  if (ctx.extras) { items.push(item('eye', stats.views + ' views'), item('comments', stats.replies + ' replies')); }
+  var current = info.pages.length ? info.pages[0].page : info.startPage;
+  return '<div' + flStyle(['display: flex', 'flex-wrap: wrap', 'align-items: center', 'margin: 0 0.3em 0.6em', 'font-size: 0.9em', 'color: ' + t.muted]) + '>' +
+    '<div>' + items.join(' ') + '</div>' +
+    (info.endPage > 1 && !variable ? '<div style="margin-left: auto">' + flPager(current, info.endPage, t) + '</div>' : '') + '</div>';
+}
+
+function flThread(thread, snapshot, t, options, index, ctx) {
+  var info = threadLayout(thread, snapshot.postsPerPage);
+  var stats = threadStats(thread, snapshot.postsPerPage);
+  var op = thread.op || {};
   // One variable per thread. Named from the thread so another chapter's
   // thread doesn't share it (scripting variables are per story).
   var variable = options.pageButtons && info.pages.length > 1 ?
     'tmp' + hashString((thread.name || '') + '|' + index + '|' + info.startPage).toString(36) : null;
   var out = [];
 
-  out.push('<div' + flStyle(['margin: 1.25em 0.75em 0.75em']) + '>');
-  out.push('<div' + flStyle(['font-size: 0.8em', 'color: ' + t.muted]) + '>' + crumbs + '</div>');
-  out.push('<div' + flStyle(['margin: 0.2em 0 0.6em', 'font-size: 1.45em', 'line-height: 1.3', 'color: ' + t.text]) + '>' +
-    escapeHtml(thread.name || '') + '</div>');
+  out.push('<div style="margin: 0 0.6em 1.2em">');
+  out.push(flCrumbs(['Boards'].concat(locationParts(thread.location)), ctx.search, t));
+  out.push(flTitle('<strong>' + escapeHtml(thread.name || '') + '</strong>', t));
+  out.push(flMeta(thread, info, stats, t, ctx, variable));
   if (variable) {
     out.push(flCode('{if not ' + variable + '}{set ' + variable + ' ' + info.pages[0].page + '}{/if}'));
   }
-  out.push(flPost(op, { isOp: !!op.user, number: 1 }, t, options));
+  out.push(flPost(op, { op: true, isOp: !!op.user, number: 1, viewCount: stats.viewCount }, t, options, ctx));
 
-  info.pages.forEach(function (page) {
-    if (variable) { out.push(flCode('{if ' + variable + ' == ' + page.page + '}')); }
-    out.push(flPageNav(page.page, info, t, variable));
+  info.pages.forEach(function (page, i) {
+    if (variable) {
+      out.push(flCode('{if ' + variable + ' == ' + page.page + '}'));
+    } else if (i > 0) {
+      out.push('<div' + flStyle(['margin: 0.6em 0', 'padding: 0.25em 0.8em', 'text-align: center', 'font-size: 0.9em', 'color: ' + t.muted,
+        'background: ' + t.notice, 'border: 1px solid ' + t.border, 'border-radius: 4px']) + '>Page ' + page.page + ' of ' + info.endPage + '</div>');
+    }
     page.posts.forEach(function (entry) {
-      out.push(flPost(entry.post, { isOp: sameUser(entry.post.user, op.user), number: entry.number }, t, options));
+      out.push(flPost(entry.post, { isOp: sameUser(entry.post.user, op.user), number: entry.number, viewCount: stats.viewCount }, t, options, ctx));
     });
     out.push(flPageNav(page.page, info, t, variable));
     if (variable) { out.push(flCode('{/if}')); }
@@ -1292,53 +1776,69 @@ function flThread(thread, snapshot, t, options, index) {
   return out.join('');
 }
 
-function flConversation(thread, snapshot, t, options) {
+function flConversation(thread, snapshot, t, options, ctx) {
   var out = [];
-  out.push('<div' + flStyle(['margin: 1.25em 0.75em 0.75em']) + '>');
-  out.push('<div' + flStyle(['font-size: 0.8em', 'color: ' + t.muted]) + '>Inbox ► Private Message ' +
-    escapeHtml(pmHeadline(thread, snapshot.perspective)) + '</div>');
-  out.push('<div' + flStyle(['margin: 0.2em 0 0.6em', 'font-size: 1.45em', 'line-height: 1.3', 'color: ' + t.text]) + '>' +
-    '<span' + flStyle(['display: inline-block', 'margin-right: 0.4em', 'padding: 0.1em 0.45em', 'vertical-align: middle', 'font-size: 0.55em',
-      'letter-spacing: 0.05em', 'background: ' + t.accent, 'color: ' + t.accentText, 'border-radius: 3px']) + '><strong>PRIVATE</strong></span>' +
-    escapeHtml(thread.name || '') + '</div>');
+  out.push('<div style="margin: 0 0.6em 1.2em">');
+  out.push(flCrumbs(['Inbox', 'Private Message ' + pmHeadline(thread, snapshot.perspective)], '', t));
+  out.push(flTitle('<span' + flStyle(['display: inline-block', 'margin-right: 0.6em', 'padding: 0.1em 0.45em', 'vertical-align: middle', 'font-size: 0.5em',
+    'letter-spacing: 0.05em', 'background: ' + t.accent, 'color: ' + t.accentText, 'border-radius: 3px']) + '><strong>PRIVATE</strong></span><strong>' +
+    escapeHtml(thread.name || '') + '</strong>', t));
   conversationEntries(thread).forEach(function (entry) {
-    out.push(flPost(entry.post, { pm: true, number: entry.number }, t, options));
+    out.push(flPost(entry.post, { pm: true, number: entry.number }, t, options, ctx));
   });
   out.push('</div>');
   return out.join('');
 }
 
+// The banner with the skyline, then the nav with the reader's inbox.
+function flHeader(snapshot, t, options, ctx) {
+  var badge = function (text) {
+    return text ? '<span' + flStyle(['display: inline-block', 'margin-left: 0.2em', 'padding: 0 0.4em', 'font-size: 0.7em', 'line-height: 1.5',
+      'background: #d8343f', 'color: #ffffff', 'border-radius: 3px']) + '><strong>' + escapeHtml(text) + '</strong></span>' : '';
+  };
+  var tab = function (label, on) {
+    return '<span' + flStyle(['display: inline-block', 'padding: 0.5em 0.9em', 'color: ' + t.headerText,
+      'background: ' + (on ? blend(t.tab, t.accent, 0.34) : 'transparent')]) + '>' + (on ? '<strong>' + label + '</strong>' : label) + '</span>';
+  };
+  return '<div' + flStyle(['display: flex', 'align-items: center', 'justify-content: space-between', 'overflow: hidden', 'background: ' + t.header,
+      'color: ' + t.headerText]) + '>' +
+      // The shadow fades the skyline's left edge when there isn't room for all of it.
+      '<div' + flStyle(['flex: 1 0 auto', 'position: relative', 'box-sizing: border-box', 'max-width: 100%', 'display: flex', 'align-items: center',
+        'padding: 0.5em 0.9em', 'background: ' + t.header, 'box-shadow: 0 0 1.5em 1.5em ' + t.header]) + '>' +
+        flPicture(FORUM_ASSETS + 'emblem.png', ['width: 3.5em', 'height: 3.5em', 'margin: 0 0.6em 0 0'], ['width: 3.5em', 'height: 3.5em']) +
+        '<div style="min-width: 0"><div' + flStyle(['font-size: 1.7em', 'font-style: italic', 'line-height: 1.15', 'text-transform: uppercase']) + '><strong>' +
+          escapeHtml(ctx.logo) + '</strong></div>' +
+          (ctx.tagline ? '<div' + flStyle(['font-size: 0.95em', 'font-style: italic', 'line-height: 1.3']) + '>' + escapeHtml(ctx.tagline) + '</div>' : '') +
+        '</div></div>' +
+      flPicture(FORUM_ASSETS + 'skyline-' + options.theme + '.jpg', ['flex: 0 1 34em', 'min-width: 0', 'height: 5em', 'overflow: hidden'],
+        ['width: 100%', 'max-width: 100%', 'height: 5em', 'object-fit: cover', 'object-position: right center']) +
+    '</div>' +
+    '<div' + flStyle(['display: flex', 'flex-wrap: wrap', 'align-items: center', 'margin-bottom: 0.2em', 'padding: 0 0.5em', 'background: ' + t.tab,
+      'box-shadow: inset 0 1px 0 ' + blend(t.tab, t.headerText, 0.14) + ', inset 0 -1px 0 ' + blend(t.tab, t.headerText, 0.2)]) + '>' +
+      '<div>' + NAV_TABS.map(function (label, i) { return tab(label, i === 0); }).join(' ') + '</div>' +
+      '<div' + flStyle(['margin-left: auto', 'display: flex', 'align-items: center', 'padding: 0.25em 0.4em', 'color: ' + t.headerText]) + '>' +
+        '<div style="margin-right: 1.1em">' + flIcon('envelope', 1.3, '0') + badge(ctx.badges.inbox) + '</div>' +
+        '<div style="margin-right: 1.1em">' + flIcon('bell', 1.3, '0') + badge(ctx.badges.alerts) + '</div>' +
+        flAvatar(snapshot.perspective, options.avatars, 1.8, '0 0.5em 0 0') +
+        '<div style="font-size: 0.85em">' + escapeHtml(userName(snapshot.perspective)) + '</div>' +
+      '</div></div>';
+}
+
 // options: { theme, avatars, bbToHtml, pageButtons }
 export function fictionLiveHtml(snapshot, options) {
   options = options || {};
-  var t = THEMES[options.theme] || THEMES[DEFAULT_THEME];
   options = { theme: THEMES[options.theme] ? options.theme : DEFAULT_THEME, avatars: avatarStyle(options.avatars),
     bbToHtml: options.bbToHtml, pageButtons: !!options.pageButtons };
-  var forumName = snapshot.forumName || DEFAULT_FORUM_NAME;
-  var tab = function (label, on) {
-    return '<span' + flStyle(['padding: 0.45em 0.8em', 'font-size: 0.9em', 'color: ' + (on ? t.accentText : t.headerText),
-      on ? 'background: ' + t.accent : 'background: transparent']) + '>' + (on ? '<strong>' + label + '</strong>' : label) + '</span>';
-  };
+  var t = THEMES[options.theme];
+  var ctx = forumContext(snapshot);
   var out = [];
 
-  out.push('<div' + flStyle(['margin: 1em 0', 'padding: 0 0 0.75em', 'background: ' + t.page, 'color: ' + t.text, 'font-family: ' + FL_FONT,
+  out.push('<div' + flStyle(['margin: 1em 0', 'padding: 0 0 0.6em', 'background: ' + t.page, 'color: ' + t.text, 'font-family: ' + FL_FONT,
     'font-size: 0.8em', 'line-height: 1.5', 'border: 1px solid ' + t.border, 'border-radius: 4px', 'overflow: hidden']) + '>');
-  out.push('<div' + flStyle(['background: ' + t.header, 'color: ' + t.headerText, 'box-shadow: inset 0 -3px 0 ' + t.accent, 'padding-bottom: 3px']) + '>' +
-    '<div' + flStyle(['padding: 0.6em 0.9em 0.3em', 'font-size: 1.6em', 'letter-spacing: 0.02em']) + '><strong>' +
-    escapeHtml(forumName) + '</strong></div>' +
-    '<div' + flStyle(['display: flex', 'flex-wrap: wrap', 'padding: 0 0.6em', 'background: ' + t.tab]) + '>' +
-    [tab('Forums', true), tab('What’s new', false), tab('Members', false)].join(' ') + '</div></div>');
-  out.push('<div' + flStyle(['margin: 0.75em', 'padding: 0.6em 0.9em 0.6em 1.15em', 'background: ' + t.notice, 'border: 1px solid ' + t.border,
-    'box-shadow: inset 4px 0 0 ' + t.accent, 'border-radius: 3px']) + '>' +
-    '<div><strong>Welcome to the ' + escapeHtml(forumName) + ' message boards.</strong></div>' +
-    '<div>You are currently logged in, <u>' + escapeHtml(userName(snapshot.perspective)) + '</u></div>' +
-    '<div' + flStyle(['margin-top: 0.3em', 'font-size: 0.8em', 'color: ' + t.muted]) + '>' +
-    viewingLines(snapshot).map(escapeHtml).join(' &nbsp;·&nbsp; ') + '</div></div>');
-
+  out.push(flHeader(snapshot, t, options, ctx));
   (snapshot.threads || []).forEach(function (thread, i) {
-    out.push(thread.isPrivate ? flConversation(thread, snapshot, t, options) : flThread(thread, snapshot, t, options, i));
+    out.push(thread.isPrivate ? flConversation(thread, snapshot, t, options, ctx) : flThread(thread, snapshot, t, options, i, ctx));
   });
-
   out.push('</div>');
   return out.join('');
 }

@@ -231,6 +231,25 @@
                 <label for="interlude-forum-name">Forum Name</label>
                 {{input id="interlude-forum-name" class="form-control input-sm" value=model.forumName placeholder="Parahumans Online" focus-out="saveDoc"}}
 
+                {{#if model.looksLikeForum}}
+                  <label for="interlude-forum-tagline">Tagline</label>
+                  {{input id="interlude-forum-tagline" class="form-control input-sm" value=model.forumTagline placeholder="None" focus-out="saveDoc"}}
+
+                  <label>Notifications</label>
+                  <div class="detail-row">
+                    {{detail-input label="Envelope (messages)" record=model field="inboxCount" auto=model.autoInbox}}
+                    {{detail-input label="Bell (alerts)" record=model field="alertCount" auto="None"}}
+                  </div>
+                  <span class="help-block">The red numbers by the interlude user's name. Type 0 for no number.</span>
+
+                  <label>Stats and Reactions</label>
+                  <div class="btn-group btn-group-justified" role="group" aria-label="Stats and reactions">
+                    <a class="btn btn-default btn-sm {{if (eq-str model.forumExtras 'hide') '' 'active'}}" title="Join dates, post counts, reputation, views, replies, reactions and picture file names." {{action "setDocOption" model "forumExtras" "show"}}>Show</a>
+                    <a class="btn btn-default btn-sm {{if (eq-str model.forumExtras 'hide') 'active'}}" title="Just names, titles, dates and posts." {{action "setDocOption" model "forumExtras" "hide"}}>Hide</a>
+                  </div>
+                  <span class="help-block">Tinmother fills these in and keeps them the same every time. Type your own under a member, thread or post to change one.</span>
+                {{/if}}
+
                 <label>Theme</label>
                 <div class="theme-picker" role="group" aria-label="Theme">
                   {{#each forumThemes as |theme|}}
@@ -320,6 +339,11 @@
                 createTag="createTag"
                 param=thread.firstPost.user.id}}
               {{user-avatar-input user=thread.firstPost.user setAvatar="setUserAvatar"}}
+              {{#if model.showsDetails}}
+                {{#unless thread.isPrivate}}
+                  {{member-details user=thread.firstPost.user year=model.firstYear}}
+                {{/unless}}
+              {{/if}}
             {{/if}}
 
             <hr class="thin"/>
@@ -342,6 +366,9 @@
               onChange="setPostConent"}}
 
             {{#unless thread.isPrivate}}
+            {{#if model.showsDetails}}
+              {{post-reactions post=thread.firstPost}}
+            {{/if}}
             <hr class="thin"/>
             <div class="row">
               <div class="col-xs-6">
@@ -363,6 +390,9 @@
                   onChange="saveThreadEndPage"}}
               </div>
             </div>
+            {{#if model.showsDetails}}
+              {{thread-details thread=thread postsPerPage=model.postsPerPage}}
+            {{/if}}
             {{/unless}}
           </div>
 
@@ -404,6 +434,11 @@
                     createTag="createTag"
                     param=post.user.id}}
                   {{user-avatar-input user=post.user setAvatar="setUserAvatar"}}
+                  {{#if model.showsDetails}}
+                    {{#unless thread.isPrivate}}
+                      {{member-details user=post.user year=model.firstYear}}
+                    {{/unless}}
+                  {{/if}}
                 {{/if}}
 
                 <hr class="thin"/>
@@ -424,6 +459,11 @@
                   postContent=post.content
                   members=model.interludeUsers
                   onChange="setPostConent"}}
+                {{#if model.showsDetails}}
+                  {{#unless thread.isPrivate}}
+                    {{post-reactions post=post}}
+                  {{/unless}}
+                {{/if}}
               {{/sortable-item}}
             {{/each}}
           {{/sortable-group}}

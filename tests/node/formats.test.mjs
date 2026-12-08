@@ -1,12 +1,14 @@
 // Tests for the framework-free output formats. Run with: node --test tests/node
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { bbcodeToHtml, quoteAuthor } from '../../app/utils/bbcode.js';
 import {
   forumBBCode, ao3Html, workSkinCss, xfPreviewCss, threadLayout, pageList, numToWord, THEMES, avatarUrl,
   pmParticipants, pmHeadline, classicPageList, glyphs, avatarIndex,
   EDITOR_COLORS, EDITOR_FONTS, AO3_PALETTE, ao3ColorClass, ao3FontClass, parseColor,
-  ao3ImageUrl, ao3AvatarClass, customAvatarUrl, fictionLiveHtml
+  ao3ImageUrl, ao3AvatarClass, customAvatarUrl, fictionLiveHtml,
+  FORUM_ASSETS, memberStats, threadStats, compactCount, parseReactions, postReactions, headerBadges
 } from '../../app/utils/forum-format.js';
 
 var bagrat = { id: '1', name: 'Bagrat', tags: [{ id: '1', name: 'Veteran Member' }, { id: '18', name: 'Moderator' }] };
@@ -209,9 +211,10 @@ test('Classic page list, with the last page included', function () {
 
 test('glyphs spell text with empty spans the work skin fills in', function () {
   assert.equal(glyphs('Ab 1'), '<span class="fm-g-ua"></span><span class="fm-g-b"></span><span class="fm-g-sp"></span><span class="fm-g-1"></span>');
-  assert.equal(glyphs('é'), '');
+  assert.equal(glyphs('é’'), '<span class="fm-g-xe9"></span><span class="fm-g-x2019"></span>');
+  assert.equal(glyphs('漢'), '');
   var css = workSkinCss('midnight');
-  ['fm-g-ua', 'fm-g-b', 'fm-g-sp', 'fm-g-1', 'fm-g-ap', 'fm-g-qm'].forEach(function (cls) {
+  ['fm-g-ua', 'fm-g-b', 'fm-g-sp', 'fm-g-1', 'fm-g-ap', 'fm-g-qm', 'fm-g-xe9', 'fm-g-x2019', 'fm-g-x5c'].forEach(function (cls) {
     assert.ok(css.includes('.' + cls + ':before { content: "'), cls);
   });
 });
@@ -226,7 +229,7 @@ test('AO3 html never puts a newline between inline elements', function () {
 test('work skin CSS uses only AO3-friendly constructs', function () {
   Object.keys(THEMES).forEach(function (name) {
     var css = workSkinCss(name);
-    assert.doesNotMatch(css, /@media|@import|var\(|url\(|position:|!important/);
+    assert.doesNotMatch(css, /@media|@import|var\(|position: fixed|!important/);
     assert.match(css, /\.fm-post \{/);
     // AO3 only keeps `content` when it's a single quoted string.
     (css.match(/(?<![-\w])content:[^;]*;/g) || []).forEach(function (decl) {
@@ -461,6 +464,8 @@ function classicReference(snap) {
 function hiddenView(html) {
   var prev;
   do { prev = html; html = html.replace(/<span[^>]*><\/span>/g, ''); } while (html !== prev);
+  // A paragraph with nothing in it but empty spans takes up no room.
+  html = html.replace(/<p class="fm-footp"><\/p>/g, '');
   html = html.replace(/<\/?span[^>]*>/g, '').replace(/ class="[^"]*"/g, '').replace(/<\/?div>/g, '');
   return normalizeHtml(html);
 }
@@ -506,7 +511,7 @@ test('AO3 hidden view: a long thread starting past page 1, and another forum nam
   assert.equal(got, classicReference(snap));
   assert.ok(got.includes('End of Page.&nbsp;&nbsp;&nbsp;<u>1</u>, <u>2</u>, <u>3</u> ... <u>5</u>, <u>6</u>, 7, <u>8</u>, <u>9</u> ... <u>18</u>, <u>19</u>, <u>20</u>'));
   // The other forum name only shows with the skin.
-  assert.ok(ao3Html(snap).includes('<span class="fm-x">Parahumans Online</span><span class="fm-fname"><span class="fm-g-us"></span>'));
+  assert.ok(ao3Html(snap).includes('<span class="fm-logo">' + glyphs('Spacebattles') + '</span>'));
 });
 
 // AO3 rewrites chapter HTML on save (lib/paragraph_maker.rb in otwarchive):
@@ -629,10 +634,10 @@ test('AO3: a profile picture is only in the work skin, so hiding the style remov
   var css = workSkinCss('midnight', pictured);
   assert.ok(css.includes('.' + cls + ' {\n  background-image: url(' + url + ');\n}'));
   assert.ok(css.includes('.fm-avimg span {\n  display: none;\n}'));
-  assert.ok(!workSkinCss('midnight', plain).includes('url('), 'no pictures, no url()');
+  assert.ok(!workSkinCss('midnight', plain).includes('fm-avimg'), 'no pictures, no rules for them');
   // A link AO3 won't load stays out of the skin, and the letter shows.
   var refused = withPicture(snapshot(1), 'https://example.com/pic.webp');
-  assert.ok(!workSkinCss('midnight', refused).includes('url('));
+  assert.ok(!workSkinCss('midnight', refused).includes('pic.webp'));
   assert.ok(!ao3Html(refused).includes('fm-avimg'));
   // css_parser: url(...) keeps its brackets in one declaration.
   (css.match(/\{[^}]*\}/g) || []).forEach(function (body) {
@@ -685,12 +690,17 @@ test('fiction.live: only tags and attributes fiction.live keeps, everything styl
       assert.ok(FL_ATTRS.indexOf(attr.trim().slice(0, -2)) >= 0, 'attribute ' + attr);
     });
     assert.doesNotMatch(html, /<details|<summary/);
+    // Every tag is well formed: a quote inside a style would end it early.
+    (html.match(/<[a-z][^>]*>/gi) || []).forEach(function (tag) {
+      assert.match(tag, /^<[a-z0-9-]+( [a-z-]+="[^"<>]*")*( \/)?>$/i);
+    });
+    assert.ok(html.includes('font-family: &quot;Segoe UI&quot;'));
     assert.ok(html.includes('<img src="https://cdn.example.com/a.png?x=1"'), 'any picture link works on fiction.live');
     assert.ok(html.includes('<span style="color: rgb(226, 80, 65)"><strong>Red</strong></span>'));
     assert.ok(html.includes('<spoiler style="display: block; padding: 0.5em 0.7em">Leviathan</spoiler>'));
     assert.ok(html.includes('Spoiler: Guess'));
     assert.ok(html.includes('>@Tin_Mother</a>'));
-    assert.ok(html.includes('PRIVATE</strong></span>About last night'));
+    assert.ok(html.includes('PRIVATE</strong></span><strong>About last night</strong>'));
     // fiction.live's editor (CKEditor 5) drops an element's whole style when
     // it has a one-sided border, and turns word-wrap into <code>.
     assert.doesNotMatch(html, /border-(left|right|top|bottom)|word-wrap/);
@@ -700,7 +710,9 @@ test('fiction.live: only tags and attributes fiction.live keeps, everything styl
 test('fiction.live: without page buttons there is no scripting and no class at all', function () {
   var html = fictionLiveHtml(fictionSnapshot(), { bbToHtml: bbcodeToHtml });
   assert.doesNotMatch(html, /class="|\{(if|button|set)\b/);
-  assert.equal((html.match(/>Page \d of 2</g) || []).length, 4, 'a page row above and below each page');
+  assert.equal((html.match(/>Page 2 of 2</g) || []).length, 1, 'a divider where page 2 starts');
+  assert.equal((html.match(/Next ›/g) || []).length, 1);
+  assert.equal((html.match(/‹ Prev/g) || []).length, 1);
 });
 
 test('fiction.live: page buttons wrap each page in {if} and switch with {button}', function () {
@@ -718,9 +730,202 @@ test('fiction.live: page buttons wrap each page in {if} and switch with {button}
   assert.doesNotMatch(fictionLiveHtml(snapshot(2), { bbToHtml: bbcodeToHtml, pageButtons: true }), /scripting/);
 });
 
+test('fiction.live: text beside a block gets its own <div>, so the editor adds no paragraph', function () {
+  var snap = snapshot(0);
+  var body = function (content) {
+    snap.threads[0].op.content = content;
+    return fictionLiveHtml(snap, { bbToHtml: bbcodeToHtml });
+  };
+  assert.ok(body('Before\n[LIST][*]one[/LIST]\nAfter').match(/<div>Before<\/div><ul .*<\/ul><div>After<\/div>/));
+  assert.ok(body('Just [B]text[/B]\nhere').includes('>Just <strong>text</strong><br />here</div>'));
+  var pictures = body('Look\n[IMG]https://example.com/a.jpg[/IMG]\n[IMG]https://example.com/b.jpg[/IMG]\nSee?');
+  assert.equal((pictures.match(/\.jpg \(/g) || []).length, 2);
+  assert.ok(pictures.includes('<div>See?</div>'));
+  ['[B]a[QUOTE]b[/QUOTE]c[/B] d', 'x [COLOR=red]y\n[LIST][*]z[/LIST][/COLOR]', '[HR][/HR]end'].forEach(function (content) {
+    var html = body(content);
+    var stack = [];
+    html.replace(/<(\/?)([a-z0-9-]+)[^>]*?(\/?)>/g, function (m, close, tag, self) {
+      if (close) { assert.equal(stack.pop(), tag, content); } else if (!self) { stack.push(tag); }
+      return m;
+    });
+    assert.equal(stack.length, 0);
+  });
+});
+
 test('fiction.live: no line breaks between blocks (chapters show them, white-space: pre-wrap)', function () {
   [false, true].forEach(function (pageButtons) {
     var html = fictionLiveHtml(fictionSnapshot(), { bbToHtml: bbcodeToHtml, pageButtons: pageButtons });
     assert.doesNotMatch(html.replace(/<pre>[\s\S]*?<\/pre>/g, ''), /\n/);
   });
+});
+
+// --- The forum look ----------------------------------------------------------
+
+// AO3's own check on a work skin, from lib/css_cleaner.rb in otwarchive. A
+// value it refuses stops the whole skin from saving.
+var AO3_SHORTHAND = /background|border|column|cue|flex|font|layer-background|layout-grid|list-style|margin|marker|outline|overflow|padding|page-break|pause|scrollbar|text|transform|transition/;
+var AO3_PROPERTIES = ('align-items box-shadow box-sizing color content cursor display float height justify-content left letter-spacing ' +
+  'line-height max-width min-height min-width order position top vertical-align white-space width word-wrap').split(' ');
+var AO3_VALUE = (function () {
+  var alpha = '[a-z\\-]+';
+  var unit = '(?:-?\\.?\\d{1,3}\\.?\\d{0,3})\\s*(?:deg|cm|em|ex|in|mm|pc|pt|px|s|%)?\\s*,?\\s*';
+  var color = '#[0-9a-f]{3,6}|' + alpha + '|rgba?\\(\\s*(?:' + unit + ')+\\s*\\)';
+  var url = 'url\\(\\s*https?://\\w[\\w\\-.]+\\.(?:com|net|org|io|uk|co)/[\\w\\-./]*[\\w\\-]\\.(?:jpg|jpeg|png|gif)\\s*\\)';
+  return new RegExp('^(?:(?:' + [url, color, unit, alpha].join('|') + '),?\\s*)+$');
+}());
+
+function ao3Value(value) { return AO3_VALUE.test(value.toLowerCase().trim()); }
+
+function ao3Accepts(property, value) {
+  if (!AO3_SHORTHAND.test(property) && AO3_PROPERTIES.indexOf(property) < 0) { return false; }
+  if (property === 'content') { return /^"[^"]*"$/.test(value); }
+  if (property === 'font-family') {
+    return value.toLowerCase().split(',').every(function (f) { return /^('?[a-z0-9\- ]+'?|"?[a-z0-9\- ]+"?)$/.test(f.trim()); });
+  }
+  if (/\burl\b/i.test(value) && ['background', 'background-image'].indexOf(property) < 0) { return false; }
+  if (property === 'position' && value === 'fixed') { return false; }
+  var gradient = /^[a-z-]*gradient\((.*)\)$/.exec(value);
+  if (gradient) { return AO3_SHORTHAND.test(property) && gradient[1].split(/[\s,]+/).every(ao3Value); }
+  return AO3_SHORTHAND.test(property) && !/\(/.test(value) ? value.split(/[\s,]+/).every(ao3Value) : ao3Value(value);
+}
+
+test('AO3 accepts every declaration in every theme\'s work skin', function () {
+  Object.keys(THEMES).forEach(function (name) {
+    var css = workSkinCss(name, withPicture(snapshot(1), 'https://i.imgur.com/abc123.png'));
+    var seen = 0;
+    css.replace(/"[^"]*"/g, function (s) { return s.replace(/[{};]/g, '_'); }).replace(/\{([^}]*)\}/g, function (m, body) {
+      body.split(';').map(function (d) { return d.trim(); }).filter(Boolean).forEach(function (decl) {
+        var at = decl.indexOf(':');
+        seen += 1;
+        assert.ok(ao3Accepts(decl.slice(0, at).trim(), decl.slice(at + 1).trim()), name + ': ' + decl);
+      });
+      return m;
+    });
+    assert.ok(seen > 500);
+  });
+  // The check itself can fail.
+  assert.ok(!ao3Accepts('grid-area', 'a'));
+  assert.ok(!ao3Accepts('width', 'calc(100% - 2em)'));
+  assert.ok(!ao3Accepts('background-image', 'url(https://example.com/a.svg)'));
+});
+
+test('the forum\'s pictures are all in public/forum, under the names the outputs use', function () {
+  var names = {};
+  Object.keys(THEMES).forEach(function (theme) {
+    (workSkinCss(theme) + fictionLiveHtml(fictionSnapshot(), { theme: theme, bbToHtml: bbcodeToHtml })).split(FORUM_ASSETS).slice(1)
+      .forEach(function (rest) { names[/^[\w.-]+/.exec(rest)[0]] = true; });
+  });
+  assert.ok(Object.keys(names).length >= 18, Object.keys(names).join());
+  Object.keys(names).forEach(function (name) {
+    assert.ok(existsSync(new URL('../../public/forum/v1/' + name, import.meta.url)), name);
+  });
+});
+
+test('member stats: steady, before the thread\'s year, and what the writer types wins', function () {
+  var stats = memberStats(tin, 2011);
+  assert.deepEqual(stats, memberStats(tin, 2011));
+  assert.match(stats.joined, /^[A-Z][a-z]{2} \d{1,2}, 200\d|2010$/);
+  assert.match(stats.posts, /^[\d,]+$/);
+  assert.match(stats.reputation, /^\+[\d,]+$/);
+  assert.match(memberStats({ name: 'Troll', tags: [{ name: 'Banned' }] }, 2011).reputation, /^-/);
+  assert.deepEqual(memberStats({ name: 'Castle', tags: [], joined: 'Mar 3, 2009', postCount: '412', reputation: '+9' }, 2011),
+    { joined: 'Mar 3, 2009', posts: '412', reputation: '+9' });
+  assert.equal(memberStats({ name: 'Castle', tags: [], postCount: 0 }, 2011).posts, '0');
+});
+
+test('thread views and replies: counted from the pages unless typed', function () {
+  var one = threadStats(snapshot(4).threads[0], 10);
+  assert.equal(one.replies, '4');
+  var long = Object.assign(snapshot(4).threads[0], { endPage: 74 });
+  var count = parseInt(threadStats(long, 10).replies, 10);
+  assert.ok(count >= 730 && count < 740, String(count));
+  var set = threadStats(Object.assign(long, { views: '84,291', replyCount: '1,847' }), 10);
+  assert.deepEqual(set, { views: '84,291', replies: '1,847', viewCount: 84291 });
+  assert.equal(compactCount(12431), '12.4k');
+  assert.equal(compactCount(8000), '8k');
+  assert.equal(compactCount(847), '847');
+});
+
+test('reactions: typed, automatic, or none', function () {
+  assert.deepEqual(parseReactions('❤️ 12.4k 👀 3.1K, 🔥'), [
+    { key: 'love', emoji: '❤️', count: '12.4k' }, { key: 'eyes', emoji: '👀', count: '3.1k' }, { key: 'fire', emoji: '🔥', count: '' }]);
+  assert.deepEqual(parseReactions('❤12'), [{ key: 'love', emoji: '❤️', count: '12' }]);
+  assert.deepEqual(parseReactions('🦖 4 hello'), []);
+  assert.deepEqual(postReactions({ user: tin, content: 'x', reactions: 'none' }, 1, 5000), []);
+  var auto = postReactions({ user: tin, content: 'x' }, 2, 5000);
+  assert.equal(auto.length, 1);
+  assert.equal(auto[0].key, 'like');
+  var mixed = postReactions({ user: tin, content: 'x', reactions: '🔥 👀 ❤️ 7' }, 1, 50000);
+  assert.deepEqual(mixed.map(function (r) { return r.key; }), ['fire', 'eyes', 'love']);
+  assert.match(mixed[0].count, /^[\d.]+k$/);
+  assert.equal(mixed[2].count, '7');
+});
+
+test('envelope and bell numbers: typed, automatic, or none', function () {
+  var snap = snapshot(1);
+  assert.match(headerBadges(snap).inbox, /^[1-5]$/);
+  assert.equal(headerBadges(snap).alerts, '');
+  snap.threads.push(conversation(bagrat, [tin]), conversation(bagrat, [tin]));
+  assert.equal(headerBadges(snap).inbox, '2');
+  snap.inboxCount = '14';
+  snap.alertCount = '99+';
+  var ao3 = ao3Html(snap, { bbToHtml: bbcodeToHtml });
+  assert.ok(ao3.includes('<span class="fm-inbox"><span class="fm-badge">' + glyphs('14') + '</span></span>'));
+  assert.ok(ao3.includes('<span class="fm-bell"><span class="fm-badge">' + glyphs('99+') + '</span></span>'));
+  var fl = fictionLiveHtml(snap, { bbToHtml: bbcodeToHtml });
+  assert.ok(fl.includes('<strong>14</strong>') && fl.includes('<strong>99+</strong>'));
+  snap.inboxCount = snap.alertCount = '0';
+  assert.doesNotMatch(ao3Html(snap, { bbToHtml: bbcodeToHtml }), /fm-badge/);
+  assert.doesNotMatch(fictionLiveHtml(snap, { bbToHtml: bbcodeToHtml }), /#d8343f/);
+});
+
+test('a picture with a line to itself gets its file name in both outputs', function () {
+  var img = '[IMG]https://example.com/a.jpg[/IMG]';
+  var named = function (content) {
+    var snap = snapshot(0);
+    snap.threads[0].op.content = content;
+    return [/fm-attach/.test(ao3Html(snap, { bbToHtml: bbcodeToHtml })), /a\.jpg \(/.test(fictionLiveHtml(snap, { bbToHtml: bbcodeToHtml }))];
+  };
+  [img, 'x\n' + img + '\ny', '[CENTER]' + img + '[/CENTER]', '[QUOTE]' + img + '[/QUOTE]',
+    '[IMG width="300px"]https://example.com/a.jpg[/IMG]'].forEach(function (content) {
+    assert.deepEqual(named(content), [true, true], content);
+  });
+  assert.deepEqual(named('[SPOILER]' + img + '[/SPOILER]'), [true, false], 'blocks break fiction.live spoilers');
+  ['x ' + img + ' y', '[URL=https://example.com]' + img + '[/URL]'].forEach(function (content) {
+    assert.deepEqual(named(content), [false, false], content);
+  });
+});
+
+test('the details show in both outputs, and can be turned off', function () {
+  var snap = snapshot(1, { forumTagline: 'Where Capes Talk' });
+  snap.threads[0].views = '84,291';
+  snap.threads[0].op.reactions = '❤️ 12.4k';
+  snap.threads[0].op.content = 'Look:\nhttps://example.com\n[IMG]https://example.com/castle_3020.jpg[/IMG]';
+  var fl = fictionLiveHtml(snap, { bbToHtml: bbcodeToHtml });
+  var ao3 = ao3Html(snap, { bbToHtml: bbcodeToHtml });
+  ['84,291 views', '1 replies', '❤️ 12.4k', 'Joined:', 'Reputation:', 'Where Capes Talk', 'castle_3020.jpg ('].forEach(function (text) {
+    assert.ok(fl.includes(text), 'fiction.live: ' + text);
+  });
+  [glyphs('84,291'), 'fm-r-love">' + glyphs('12.4k'), glyphs('Where Capes Talk'), glyphs('castle_3020.jpg ('), 'fm-joined'].forEach(function (text) {
+    assert.ok(ao3.includes(text), 'AO3: ' + text.slice(0, 60));
+  });
+  snap.forumExtras = 'hide';
+  assert.doesNotMatch(fictionLiveHtml(snap, { bbToHtml: bbcodeToHtml }), /views|12\.4k|Joined:|castle_3020\.jpg \(/);
+  assert.doesNotMatch(ao3Html(snap, { bbToHtml: bbcodeToHtml }), /fm-mi-eye|fm-react|fm-stats|fm-attach/);
+});
+
+test('the details never reach a reader who hides the creator\'s style', function () {
+  var plain = classicSnapshot();
+  var full = classicSnapshot();
+  full.forumTagline = 'Anything';
+  full.inboxCount = '14';
+  full.alertCount = '7';
+  full.threads[0].views = '99,999';
+  full.threads[0].replyCount = '1,234';
+  full.threads[0].op.reactions = '🔥 4k';
+  full.threads[0].op.user = Object.assign({}, bagrat, { joined: 'Mar 3, 2009', postCount: '5', reputation: '+7' });
+  full.threads[0].replies[1].content = plain.threads[0].replies[1].content = '[IMG]https://example.com/a.jpg[/IMG]\ntext';
+  var view = function (snap) { return hiddenView(ao3Html(snap, { bbToHtml: bbcodeToHtml })); };
+  assert.equal(view(full), view(plain));
+  assert.equal(view(plain), classicReference(plain));
 });
