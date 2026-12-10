@@ -2,6 +2,16 @@
 
 Tinmother was called Myrddin until 0.8.0; the older entries keep that name.
 
+### Tinmother 0.10.4
+- Pasting from Google Docs, Word or a web page keeps your paragraphs. Each
+  paragraph gets a blank line after it, so it stays a paragraph in every
+  output (the preview, Classic, Forum BBCode, AO3 and Fiction.live). Empty
+  lines you typed between paragraphs aren't doubled, and Shift+Enter line
+  breaks stay single.
+- The paste also keeps bold, italics, underline, strikethrough, links, lists,
+  headings and centred lines, as the same BBCode the toolbar writes. Colours,
+  fonts and sizes are left out, so the text matches the rest of the thread.
+
 ### Tinmother 0.10.3
 - The Forum BBCode reads better on phones. The Sidebar layout's member column
   is narrower (a smaller avatar, and icons in place of "Joined:", "Posts:" and

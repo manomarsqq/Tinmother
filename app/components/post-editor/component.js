@@ -1,5 +1,6 @@
 import Ember from 'ember';
 import { EDITOR_COLORS, EDITOR_FONTS } from '../../utils/forum-format';
+import { pasteText } from '../../utils/paste-html';
 
 // A BBCode toolbar like XenForo's (SpaceBattles, Sufficient Velocity,
 // Questionable Questing): each button wraps the selection in the BBCode those
@@ -186,6 +187,32 @@ export default Ember.Component.extend({
       return;
     }
     this.replaceSelection(open + lines.map(function (line) { return '[*]' + line; }).join('\n') + '\n[/LIST]');
+  },
+
+  // Text pasted from Google Docs, Word or a web page keeps its paragraphs,
+  // bold, italics and links: the clipboard's rich text is turned into BBCode.
+  // Anything else pastes as usual.
+  didInsertElement: function () {
+    this._super.apply(this, arguments);
+    var self = this;
+    this._onPaste = function (e) {
+      var data = e.clipboardData;
+      if (!data || !data.getData) { return; }
+      var text = pasteText(data.getData('text/html'), data.getData('text/plain'));
+      if (text === null) { return; }
+      e.preventDefault();
+      Ember.run(function () {
+        self.set('savedSelection', null);
+        self.replaceSelection(text);
+      });
+    };
+    this.textarea().addEventListener('paste', this._onPaste);
+  },
+
+  willDestroyElement: function () {
+    var ta = this.textarea();
+    if (ta && this._onPaste) { ta.removeEventListener('paste', this._onPaste); }
+    this._super.apply(this, arguments);
   },
 
   keyDown: function (e) {
