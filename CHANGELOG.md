@@ -2,6 +2,12 @@
 
 Tinmother was called Myrddin until 0.8.0; the older entries keep that name.
 
+### Tinmother 0.10.1
+- Fix capital "S" showing as "_" in the AO3 forum look's header and avatars.
+- The banner has no tagline unless you type one. The made-up "Brockton Bay
+  Community Network" line is gone, from saved interludes too.
+  Paste both the work skin and the chapter text again to get the fix.
+
 ### Tinmother 0.10.0
 - The AO3 and Fiction.live outputs look like a real forum: a banner with the
   Brockton Bay skyline, a nav bar with an inbox badge, a search box, thread

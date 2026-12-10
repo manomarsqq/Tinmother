@@ -427,7 +427,10 @@ function userKind(user) {
 // Pictures drawn by scripts/make-forum-art.py. Published chapters link to
 // them, so this folder only ever gains files.
 export var FORUM_ASSETS = 'https://manomarsqq.github.io/Tinmother/forum/v1/';
-export var DEFAULT_TAGLINE = 'The Brockton Bay Community Network';
+// No tagline unless the writer types one. 0.10.0 stored a made-up one in
+// every interlude it saved; that one counts as none.
+export var DEFAULT_TAGLINE = '';
+var OLD_TAGLINE = 'The Brockton Bay Community Network';
 var NAV_TABS = ['Forums', 'Media', 'Wiki', 'Members', 'Groups'];
 
 // `css` is the emoji as CSS escapes, which keeps the work skin plain there.
@@ -595,7 +598,7 @@ function forumContext(snapshot) {
     extras: snapshot.forumExtras !== 'hide',
     year: forumYear(snapshot),
     logo: isPho ? name + ' (PHO)' : name,
-    tagline: snapshot.forumTagline === null || snapshot.forumTagline === undefined ? DEFAULT_TAGLINE : typed(snapshot.forumTagline),
+    tagline: typed(snapshot.forumTagline) === OLD_TAGLINE ? '' : typed(snapshot.forumTagline || DEFAULT_TAGLINE),
     search: isPho ? 'PHO' : name,
     badges: headerBadges(snapshot)
   };
@@ -829,7 +832,7 @@ export function forumBBCode(snapshot, options) {
 // tests check the hidden view against a separate transcription of Classic.
 
 var GLYPH_PUNCT = {
-  ' ': 'sp', '_': 'us', '-': 'hy', '.': 'dt', '\'': 'ap', '!': 'ex', '?': 'qm', '&': 'am',
+  ' ': 'sp', '_': 'ln', '-': 'hy', '.': 'dt', '\'': 'ap', '!': 'ex', '?': 'qm', '&': 'am',
   ':': 'co', ',': 'cm', '(': 'lp', ')': 'rp', '#': 'hs', '@': 'at', '/': 'sl', '+': 'pl'
 };
 

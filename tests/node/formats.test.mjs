@@ -219,6 +219,16 @@ test('glyphs spell text with empty spans the work skin fills in', function () {
   });
 });
 
+test('every glyph has a class of its own', function () {
+  // "S" and "_" once shared fm-g-us, so every "S" showed as "_".
+  var seen = {};
+  (workSkinCss('midnight').match(/\.fm-g-\w+(?=:before)/g) || []).forEach(function (cls) {
+    assert.ok(!seen[cls], cls + ' is defined twice');
+    seen[cls] = true;
+  });
+  assert.notEqual(glyphs('S'), glyphs('_'));
+});
+
 test('AO3 html never puts a newline between inline elements', function () {
   var html = ao3Html(snapshot(3), { bbToHtml: bbcodeToHtml });
   html.split('\n').forEach(function (line) {
@@ -912,6 +922,15 @@ test('the details show in both outputs, and can be turned off', function () {
   snap.forumExtras = 'hide';
   assert.doesNotMatch(fictionLiveHtml(snap, { bbToHtml: bbcodeToHtml }), /views|12\.4k|Joined:|castle_3020\.jpg \(/);
   assert.doesNotMatch(ao3Html(snap, { bbToHtml: bbcodeToHtml }), /fm-mi-eye|fm-react|fm-stats|fm-attach/);
+});
+
+test('no tagline unless one is typed', function () {
+  var plain = ao3Html(snapshot(1), { bbToHtml: bbcodeToHtml });
+  assert.doesNotMatch(plain, /fm-tagline/);
+  assert.doesNotMatch(fictionLiveHtml(snapshot(1), { bbToHtml: bbcodeToHtml }), /Community Network/);
+  // The one 0.10.0 saved in every interlude counts as none.
+  assert.equal(ao3Html(snapshot(1, { forumTagline: 'The Brockton Bay Community Network' }), { bbToHtml: bbcodeToHtml }), plain);
+  assert.match(ao3Html(snapshot(1, { forumTagline: 'Where Capes Talk' }), { bbToHtml: bbcodeToHtml }), /fm-tagline/);
 });
 
 test('the details never reach a reader who hides the creator\'s style', function () {
