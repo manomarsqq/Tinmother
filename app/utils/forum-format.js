@@ -619,9 +619,9 @@ function blend(a, b, amount) {
 //     cell is centred top to bottom. So each post is a table of one cell: the
 //     member is an [FLEFT] float at the top left, and the post an [INDENT]
 //     wide enough to clear it. A line of see-through underscores keeps every
-//     member block the same width.
-//   - [INDENT=n] is 20px a level but stops at 5, so a deeper indent is two
-//     [INDENT]s, one inside the other
+//     member block the same width. The column is kept narrow (a 48px avatar,
+//     100px in all) because the same layout shows on phones.
+//   - [INDENT=n] is 20px a level but stops at 5 (100px)
 //   - every run of spaces, no-break and em spaces included, becomes one space,
 //     so gaps are see-through underscores
 //   - a post may hold at most 10 pictures, so past that the avatars turn into
@@ -635,14 +635,16 @@ function blend(a, b, amount) {
 //   - a typed @Name becomes a real mention when posted, and notifies whoever
 //     has that name, so bbSafeMentions() breaks them up
 
-var NBSP = ' ';
 var BB_ACCENT = BB_PALETTE[5];
 var BB_IMAGE_LIMIT = 10;
-// 120px of underscores at 9px Courier New: the member column's width.
-var BB_SPACER = '[FONT=Courier New][SIZE=1][COLOR=transparent]' + new Array(23).join('_') + '[/COLOR][/SIZE][/FONT]';
-// 140px: the member column plus its margin and a little air.
-var BB_INDENT_OPEN = '[INDENT=5][INDENT=2]';
-var BB_INDENT_CLOSE = '[/INDENT][/INDENT]';
+// 86px of underscores at 9px Courier New: the member column's width.
+var BB_SPACER = '[FONT=Courier New][SIZE=1][COLOR=transparent]' + new Array(17).join('_') + '[/COLOR][/SIZE][/FONT]';
+// 100px: the member column plus the float's 10px margin.
+var BB_INDENT_OPEN = '[INDENT=5]';
+var BB_INDENT_CLOSE = '[/INDENT]';
+// The forum turns every kind of space into a plain one, so to keep an emoji
+// with its count, word joiners go on both sides of the space.
+var BB_NOBREAK = '\u2060 \u2060';
 
 // A gap of about `width` spaces that the forum won't squash into one.
 function bbGap(width) {
@@ -657,8 +659,15 @@ function bbIcon(name) {
   return '[FAS=' + name + '][/FAS]';
 }
 
+// Keeps a button in one piece when the pager wraps on a phone. No spaces
+// round the label: [ICODE] can't hold other tags, and a word joiner at its
+// edge would glue it to the buttons beside it.
+function bbKeep(label) {
+  return String(label).replace(/ /g, BB_NOBREAK);
+}
+
 function bbButton(label) {
-  return '[ICODE]' + NBSP + label + NBSP + '[/ICODE]';
+  return '[ICODE]' + bbKeep(label) + '[/ICODE]';
 }
 
 function bbPageNav(page, total) {
@@ -668,7 +677,7 @@ function bbPageNav(page, total) {
     if (p === '…') {
       parts.push('…');
     } else if (p === page) {
-      parts.push('[B][COLOR=' + BB_ACCENT + ']' + NBSP + p + NBSP + '[/COLOR][/B]');
+      parts.push('[B][COLOR=' + BB_ACCENT + ']' + bbKeep(p) + '[/COLOR][/B]');
     } else {
       parts.push(bbButton(p));
     }
@@ -691,7 +700,7 @@ function bbAvatar(name, style, px, user) {
     return '[IMG width="' + px + 'px"]' + url + '[/IMG]';
   }
   var color = BB_PALETTE[avatarIndex(name)];
-  return px > 48 ? '[SIZE=7][COLOR=' + color + '][B]' + initial(name) + '[/B][/COLOR][/SIZE]'
+  return px >= 48 ? '[SIZE=7][COLOR=' + color + '][B]' + initial(name) + '[/B][/COLOR][/SIZE]'
                  : '[B][COLOR=' + color + ']' + initial(name) + '[/COLOR][/B]';
 }
 
@@ -715,20 +724,23 @@ function bbTags(user, op) {
   return tags;
 }
 
+// Icons rather than "Joined:", "Posts:" and "Reputation:", which made the
+// lines too wide for the member column.
 function bbStats(user, year) {
   var stats = memberStats(user, year);
   var rep = stats.reputation.charAt(0) === '-' ? '#d64545' : '#4caf50';
-  return '[SIZE=2][COLOR=' + BB_MUTED + ']Joined:[/COLOR] ' + stats.joined + '\n' +
-    '[COLOR=' + BB_MUTED + ']Posts:[/COLOR] ' + stats.posts + '\n' +
-    '[COLOR=' + BB_MUTED + ']Reputation:[/COLOR] [COLOR=' + rep + ']' + stats.reputation + '[/COLOR][/SIZE]';
+  var icon = function (name) { return '[COLOR=' + BB_MUTED + ']' + bbIcon(name) + '[/COLOR] '; };
+  return '[SIZE=2]' + icon('calendar') + stats.joined + '\n' +
+    icon('comment') + stats.posts + '\n' +
+    icon('thumbs-up') + '[COLOR=' + rep + ']' + stats.reputation + '[/COLOR][/SIZE]';
 }
 
 // Reactions on the left, Reply / Quote / Report on the right.
 function bbFoot(reactions) {
   var buttons = [bbIcon('reply') + ' Reply', bbIcon('quote-left') + ' Quote', bbIcon('flag') + ' Report'].join(bbGap(5));
   return '[FRIGHT]' + bbMuted(buttons) + '[/FRIGHT]' + (reactions.length ? '[SIZE=2]' + reactions.map(function (r) {
-    return r.emoji + ' ' + r.count;
-  }).join(bbGap(3)) + '[/SIZE]' : NBSP);
+    return r.emoji + BB_NOBREAK + r.count;
+  }).join(bbGap(3)) + '[/SIZE]' : ' ');
 }
 
 // A typed @Name becomes a real mention when it's posted. A word joiner after
@@ -769,7 +781,7 @@ function bbPost(entry, thread, options) {
       '[/TABLE]'
     ].join('\n');
   }
-  var member = bbAvatar(name, options.avatars, 64, post.user) + '\n' +
+  var member = bbAvatar(name, options.avatars, 48, post.user) + '\n' +
     '[B]' + bbName(post.user) + '[/B]\n' +
     '[SIZE=2]' + tags.join('\n') + '[/SIZE]' +
     (extras ? '\n\n' + bbStats(post.user, options.ctx.year) : '') +

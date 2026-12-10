@@ -164,7 +164,7 @@ test('forum BBCode renders through our own parser into tables', function () {
   assert.equal((html.match(/<table/g) || []).length, 1 + 4);
   assert.equal((html.match(/<tr>/g) || []).length, 2 + 4);
   assert.equal((html.match(/<div class="bb-fleft">/g) || []).length, 1 + 4);
-  assert.equal((html.match(/class="bb-indent bb-indent-5"><div class="bb-indent bb-indent-2">/g) || []).length, 4);
+  assert.equal((html.match(/class="bb-indent bb-indent-5"/g) || []).length, 4);
   assert.match(html, /<i class="bb-fa fa fa-reply" aria-hidden="true"><\/i>/);
   assert.doesNotMatch(html, /\[\/?(TABLE|TR|TD|TH|FLEFT|FRIGHT|INDENT|FAS)[\]=]/);
 });
@@ -278,13 +278,17 @@ test('work skin survives css_parser, which AO3 uses to read it', function () {
 
 test('sidebar posts: member floated left at a fixed width, date and number over the post', function () {
   var out = forumBBCode(snapshot(1));
-  assert.match(out, /\[TD\]\[FLEFT\]\[CENTER\]\[IMG width="64px"\]https:\/\/api\.dicebear\.com\/9\.x\/initials\/png\?seed=Bagrat/);
+  // Narrow enough to leave room for the post on a phone.
+  assert.match(out, /\[TD\]\[FLEFT\]\[CENTER\]\[IMG width="48px"\]https:\/\/api\.dicebear\.com\/9\.x\/initials\/png\?seed=Bagrat/);
   // A see-through line of underscores holds the column at one width; no picture.
-  assert.match(out, /\[FONT=Courier New\]\[SIZE=1\]\[COLOR=transparent\]_{22}\[\/COLOR\]\[\/SIZE\]\[\/FONT\]\[\/CENTER\]\[\/FLEFT\]/);
+  assert.match(out, /\[FONT=Courier New\]\[SIZE=1\]\[COLOR=transparent\]_{16}\[\/COLOR\]\[\/SIZE\]\[\/FONT\]\[\/CENTER\]\[\/FLEFT\]/);
   assert.doesNotMatch(out, /spacer\.png/);
-  // INDENT stops at 5 levels (100px) on the forum, so 140px is two of them.
-  assert.match(out, /\[\/FLEFT\]\[INDENT=5\]\[INDENT=2\]\[FRIGHT\]\[SIZE=2\]\[COLOR=#8c8c8c\]#2\[\/COLOR\]\[\/SIZE\]\[\/FRIGHT\]\[SIZE=2\]\[COLOR=#8c8c8c\]Jan 2, 2011\[\/COLOR\]\[\/SIZE\]\n\nReply 1\n\n/);
+  // INDENT stops at 5 levels (100px) on the forum: the column plus its margin.
+  assert.match(out, /\[\/FLEFT\]\[INDENT=5\]\[FRIGHT\]\[SIZE=2\]\[COLOR=#8c8c8c\]#2\[\/COLOR\]\[\/SIZE\]\[\/FRIGHT\]\[SIZE=2\]\[COLOR=#8c8c8c\]Jan 2, 2011\[\/COLOR\]\[\/SIZE\]\n\nReply 1\n\n/);
   assert.doesNotMatch(out, /\[INDENT=([6-9]|\d\d)\]/);
+  // Stats are icons, not "Joined:" and friends, which were too wide.
+  assert.match(out, /\[COLOR=#8c8c8c\]\[FAS=calendar\]\[\/FAS\]\[\/COLOR\] \w{3} \d+, \d{4}\n\[COLOR=#8c8c8c\]\[FAS=comment\]\[\/FAS\]\[\/COLOR\] [\d,]+\n\[COLOR=#8c8c8c\]\[FAS=thumbs-up\]\[\/FAS\]\[\/COLOR\] \[COLOR=#4caf50\]\+[\d,]+\[\/COLOR\]/);
+  assert.doesNotMatch(out, /Joined:|Reputation:/);
   assert.match(out, /\[FAS=reply\]\[\/FAS\] Reply .*\[FAS=quote-left\]\[\/FAS\] Quote .*\[FAS=flag\]\[\/FAS\] Report/);
 });
 
@@ -310,8 +314,12 @@ test('forum BBCode: no more than 10 pictures in a post', function () {
   assert.doesNotMatch(heavy, /emblem\.png/);
 });
 
-test('forum BBCode: gaps survive the forum squashing spaces', function () {
+test('forum BBCode: gaps survive the forum squashing spaces, and nothing splits on a phone', function () {
   var out = forumBBCode(snapshot(12));
+  // A reaction stays with its count: word joiners round the space.
+  assert.match(out, /\[SIZE=2\]👍\u2060 \u2060\d+\[\/SIZE\]/);
+  // Page buttons have no spaces of their own to break at.
+  assert.match(out, /\[ICODE\]‹\u2060 \u2060Prev\[\/ICODE\] \[ICODE\]1\[\/ICODE\] \[B\]\[COLOR=#3a8fd6\]2\[\/COLOR\]\[\/B\]/);
   assert.doesNotMatch(out, / {2}|\u00a0{2}/);
   assert.match(out, /\[B\]\[COLOR=#3a8fd6\]Forums\[\/COLOR\]\[\/B\] \[COLOR=transparent\]_+\[\/COLOR\] Media/);
   // Every icon is closed, or XenForo draws it twice.

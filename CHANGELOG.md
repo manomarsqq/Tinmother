@@ -2,6 +2,14 @@
 
 Tinmother was called Myrddin until 0.8.0; the older entries keep that name.
 
+### Tinmother 0.10.3
+- The Forum BBCode reads better on phones. The Sidebar layout's member column
+  is narrower (a smaller avatar, and icons in place of "Joined:", "Posts:" and
+  "Reputation:"), so the post gets more room. Reactions stay with their counts,
+  and page buttons no longer split in two when the pager wraps.
+- If most of your readers are on phones, pick **Stacked**: the member goes in
+  a bar above the post, and the post gets the full width.
+
 ### Tinmother 0.10.2
 - The Forum BBCode output (SpaceBattles, Sufficient Velocity, Questionable
   Questing) looks like a real forum, checked against SpaceBattles' own preview:
