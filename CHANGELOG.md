@@ -2,6 +2,18 @@
 
 Tinmother was called Myrddin until 0.8.0; the older entries keep that name.
 
+### Tinmother 0.10.2
+- The Forum BBCode output (SpaceBattles, Sufficient Velocity, Questionable
+  Questing) looks like a real forum, checked against SpaceBattles' own preview:
+  a banner and nav bar, a thread line with views and replies, a member column of
+  the same width on every post with the avatar at the top, join dates, post
+  counts and reputation, the date and post number over each post, reactions,
+  and Reply / Quote / Report buttons with the forum's own icons.
+- A post on these forums can hold at most 10 pictures. When there would be more,
+  the avatars become coloured letters, so the post isn't turned away.
+- A typed @Name no longer becomes a real mention that notifies someone with
+  that name. Tinmother's own fake mention button was already safe.
+
 ### Tinmother 0.10.1
 - Fix capital "S" showing as "_" in the AO3 forum look's header and avatars.
 - The banner has no tagline unless you type one. The made-up "Brockton Bay

@@ -512,18 +512,24 @@ body.theme-dark .post-editor {
   .bb-align-right { text-align: right; }
   .bb-align-left { text-align: left; }
   .bb-align-justify { text-align: justify; }
-  .bb-indent-1 { margin-left: 20px; }
-  .bb-indent-2 { margin-left: 40px; }
-  .bb-indent-3 { margin-left: 60px; }
+  // XenForo's indent is 20px a level, and the forums' add-on floats have
+  // these margins.
+  @for $level from 1 through 10 {
+    .bb-indent-#{$level} { margin-left: 20px * $level; }
+  }
+  .bb-fleft { float: left; margin: 0 10px 5px 0; }
+  .bb-fright { float: right; margin: 0 0 5px 10px; }
+  .bb-table td, .bb-table th { overflow: hidden; }
   .bb-img { max-width: 100%; }
   .bb-heading { margin: 8px 0 4px; }
-  .bb-size-1 { font-size: 10px; }
-  .bb-size-2 { font-size: 12px; }
-  .bb-size-3 { font-size: 15px; }
-  .bb-size-4 { font-size: 18px; }
-  .bb-size-5 { font-size: 22px; }
-  .bb-size-6 { font-size: 26px; }
-  .bb-size-7 { font-size: 32px; line-height: 1.2; }
+  // XenForo's sizes.
+  .bb-size-1 { font-size: 9px; }
+  .bb-size-2 { font-size: 10px; }
+  .bb-size-3 { font-size: 12px; }
+  .bb-size-4 { font-size: 15px; }
+  .bb-size-5 { font-size: 18px; }
+  .bb-size-6 { font-size: 22px; }
+  .bb-size-7 { font-size: 26px; line-height: 1.2; }
   .bb-fakelink { cursor: default; }
 }
 

@@ -8,7 +8,7 @@ import {
   pmParticipants, pmHeadline, classicPageList, glyphs, avatarIndex,
   EDITOR_COLORS, EDITOR_FONTS, AO3_PALETTE, ao3ColorClass, ao3FontClass, parseColor,
   ao3ImageUrl, ao3AvatarClass, customAvatarUrl, fictionLiveHtml,
-  FORUM_ASSETS, memberStats, threadStats, compactCount, parseReactions, postReactions, headerBadges
+  FORUM_ASSETS, bbImageCount, memberStats, threadStats, compactCount, parseReactions, postReactions, headerBadges
 } from '../../app/utils/forum-format.js';
 
 var bagrat = { id: '1', name: 'Bagrat', tags: [{ id: '1', name: 'Veteran Member' }, { id: '18', name: 'Moderator' }] };
@@ -143,48 +143,53 @@ test('numToWord', function () {
 
 test('forum BBCode: balanced tags and expected pieces', function () {
   var out = forumBBCode(snapshot(12));
-  ['TABLE', 'TR', 'TD', 'TH', 'SIZE', 'COLOR', 'B', 'CENTER', 'RIGHT', 'SPOILER', 'ICODE'].forEach(function (tag) {
+  ['TABLE', 'TR', 'TD', 'TH', 'SIZE', 'COLOR', 'B', 'CENTER', 'RIGHT', 'SPOILER', 'ICODE', 'FLEFT', 'FRIGHT', 'INDENT', 'FONT', 'FAS'].forEach(function (tag) {
     var opens = (out.match(new RegExp('\\[' + tag + '(=[^\\]]*)?\\]', 'g')) || []).length;
     var closes = (out.match(new RegExp('\\[\\/' + tag + '\\]', 'g')) || []).length;
     assert.equal(opens, closes, tag + ' balanced');
   });
-  assert.match(out, /Welcome to the Parahumans Online message boards\./);
-  assert.match(out, /Discussion in 'Brockton Bay' started by Bagrat, Jan 1, 2011/);
+  assert.doesNotMatch(out, /Welcome to/);
+  assert.match(out, /\[FLEFT\]\[IMG width="48px"\]https:\/\/manomarsqq\.github\.io\/Tinmother\/forum\/v1\/emblem\.png\[\/IMG\]\[\/FLEFT\]\[SIZE=6\]\[B\]Parahumans Online \(PHO\)\[\/B\]/);
+  assert.match(out, /\[SIZE=2\]\[COLOR=#8c8c8c\]Forums › Boards › Places › America › Brockton Bay\[\/COLOR\]\[\/SIZE\]\n\[HEADING=2\]Endbringer Thread\[\/HEADING\]/);
+  assert.match(out, /\[FAS=user\]\[\/FAS\] Bagrat .*\[FAS=clock\]\[\/FAS\] Jan 1, 2011/);
   assert.match(out, /Page 2 of 2/);
   assert.match(out, /#13\[/); // 12 replies + OP
-  assert.match(out, /\[B\]Original Poster\[\/B\]/);
+  assert.match(out, /\[B\]\[COLOR=#3a8fd6\]Original Poster\[\/COLOR\]\[\/B\]/);
   assert.match(out, /\[COLOR=#d64545\]Moderator\[\/COLOR\]/);
 });
 
 test('forum BBCode renders through our own parser into tables', function () {
   var html = bbcodeToHtml(forumBBCode(snapshot(3)), 'xf');
-  // Header table + one table for page 1 (OP and 3 replies share it).
-  assert.equal((html.match(/<table/g) || []).length, 2);
-  // Each post is a header-bar row plus a content row.
-  assert.equal((html.match(/<tr>/g) || []).length, 2 + 4 * 2);
-  assert.doesNotMatch(html, /\[\/?(TABLE|TR|TD|TH)\]/);
+  // The header, then a table of one cell for each post.
+  assert.equal((html.match(/<table/g) || []).length, 1 + 4);
+  assert.equal((html.match(/<tr>/g) || []).length, 2 + 4);
+  assert.equal((html.match(/<div class="bb-fleft">/g) || []).length, 1 + 4);
+  assert.equal((html.match(/class="bb-indent bb-indent-5"><div class="bb-indent bb-indent-2">/g) || []).length, 4);
+  assert.match(html, /<i class="bb-fa fa fa-reply" aria-hidden="true"><\/i>/);
+  assert.doesNotMatch(html, /\[\/?(TABLE|TR|TD|TH|FLEFT|FRIGHT|INDENT|FAS)[\]=]/);
 });
 
-test('forum BBCode: one table per page, OP pinned separately after page 1', function () {
+test('forum BBCode: one table per post, OP pinned before later pages', function () {
   var out = forumBBCode(snapshot(12));
-  // header + page 1 (OP + 9 replies) + page 2 (3 replies)
-  assert.equal((out.match(/\[TABLE\]/g) || []).length, 3);
+  // header + 13 posts
+  assert.equal((out.match(/\[TABLE\]/g) || []).length, 14);
 
   var later = snapshot(3);
   later.threads[0].startPage = 4;
   later.threads[0].endPage = 6;
   var laterOut = forumBBCode(later);
-  // header + pinned OP + page 4
-  assert.equal((laterOut.match(/\[TABLE\]/g) || []).length, 3);
+  // header + pinned OP + 3 posts of page 4
+  assert.equal((laterOut.match(/\[TABLE\]/g) || []).length, 5);
   assert.match(laterOut, /#31\[/);
+  assert.ok(laterOut.indexOf('#1[') < laterOut.indexOf('Page 4 of 6'));
 });
 
 test('forum BBCode stacked layout', function () {
   var out = forumBBCode(snapshot(2), { layout: 'stacked' });
-  assert.match(out, /\[TH\]\[LEFT\]\[IMG width="40px"\]https:\/\/api\.dicebear\.com/);
+  assert.match(out, /\[TH\]\[LEFT\]\[FRIGHT\]\[SIZE=2\]\[COLOR=#8c8c8c\]#1\[\/COLOR\]\[\/SIZE\]\[\/FRIGHT\]\[IMG width="40px"\]https:\/\/api\.dicebear\.com/);
   var letters = forumBBCode(snapshot(2), { layout: 'stacked', avatars: 'letter' });
-  assert.match(letters, /\[TH\]\[LEFT\]\[COLOR=#[0-9a-f]{6}\]■/);
-  assert.doesNotMatch(letters, /\[IMG/);
+  assert.match(letters, /\[\/FRIGHT\]\[B\]\[COLOR=#[0-9a-f]{6}\]B\[\/COLOR\]\[\/B\] \[B\]/);
+  assert.equal(bbImageCount(letters), 1); // the emblem
 });
 
 // --- AO3 ------------------------------------------------------------------
@@ -271,10 +276,53 @@ test('work skin survives css_parser, which AO3 uses to read it', function () {
 
 // --- Forum BBCode polish (from a real XenForo test post) -------------------
 
-test('sidebar posts get a header bar with date and post number', function () {
+test('sidebar posts: member floated left at a fixed width, date and number over the post', function () {
   var out = forumBBCode(snapshot(1));
-  assert.match(out, /\[TR\]\n\[TH\]\[SIZE=2\]Jan 2, 2011\[\/SIZE\]\[\/TH\]\n\[TH\]\[RIGHT\]\[SIZE=2\]#2\[\/SIZE\]\[\/RIGHT\]\[\/TH\]/);
-  assert.match(out, /\[IMG width="64px"\]https:\/\/api\.dicebear\.com\/9\.x\/initials\/png\?seed=Bagrat/);
+  assert.match(out, /\[TD\]\[FLEFT\]\[CENTER\]\[IMG width="64px"\]https:\/\/api\.dicebear\.com\/9\.x\/initials\/png\?seed=Bagrat/);
+  // A see-through line of underscores holds the column at one width; no picture.
+  assert.match(out, /\[FONT=Courier New\]\[SIZE=1\]\[COLOR=transparent\]_{22}\[\/COLOR\]\[\/SIZE\]\[\/FONT\]\[\/CENTER\]\[\/FLEFT\]/);
+  assert.doesNotMatch(out, /spacer\.png/);
+  // INDENT stops at 5 levels (100px) on the forum, so 140px is two of them.
+  assert.match(out, /\[\/FLEFT\]\[INDENT=5\]\[INDENT=2\]\[FRIGHT\]\[SIZE=2\]\[COLOR=#8c8c8c\]#2\[\/COLOR\]\[\/SIZE\]\[\/FRIGHT\]\[SIZE=2\]\[COLOR=#8c8c8c\]Jan 2, 2011\[\/COLOR\]\[\/SIZE\]\n\nReply 1\n\n/);
+  assert.doesNotMatch(out, /\[INDENT=([6-9]|\d\d)\]/);
+  assert.match(out, /\[FAS=reply\]\[\/FAS\] Reply .*\[FAS=quote-left\]\[\/FAS\] Quote .*\[FAS=flag\]\[\/FAS\] Report/);
+});
+
+test('forum BBCode: no more than 10 pictures in a post', function () {
+  var few = forumBBCode(snapshot(3));
+  assert.equal(bbImageCount(few), 1 + 1 + 4); // emblem, reader's avatar, 4 posts
+  [9, 30].forEach(function (n) {
+    var out = forumBBCode(snapshot(n));
+    assert.ok(bbImageCount(out) <= 10, n + ' replies: ' + bbImageCount(out));
+    assert.match(out, /emblem\.png/); // the emblem stays while it can
+    assert.match(out, /\[SIZE=7\]\[COLOR=#[0-9a-f]{6}\]\[B\]B\[\/B\]\[\/COLOR\]\[\/SIZE\]/); // letter avatars
+  });
+  // With 9 posts the avatars still fit once the reader's own goes.
+  assert.equal(bbImageCount(forumBBCode(snapshot(7))), 1 + 1 + 8);
+  var nine = forumBBCode(snapshot(8));
+  assert.equal(bbImageCount(nine), 1 + 9);
+  assert.doesNotMatch(nine, /\[IMG width="20px"\]/);
+  // Pictures in the posts themselves are never touched.
+  var snap = snapshot(0);
+  snap.threads[0].op.content = new Array(12).join('[IMG]https://example.com/a.png[/IMG]');
+  var heavy = forumBBCode(snap);
+  assert.equal(bbImageCount(heavy), 11);
+  assert.doesNotMatch(heavy, /emblem\.png/);
+});
+
+test('forum BBCode: gaps survive the forum squashing spaces', function () {
+  var out = forumBBCode(snapshot(12));
+  assert.doesNotMatch(out, / {2}|\u00a0{2}/);
+  assert.match(out, /\[B\]\[COLOR=#3a8fd6\]Forums\[\/COLOR\]\[\/B\] \[COLOR=transparent\]_+\[\/COLOR\] Media/);
+  // Every icon is closed, or XenForo draws it twice.
+  assert.equal((out.match(/\[FAS=[\w-]+\]/g) || []).length, (out.match(/\[FAS=[\w-]+\]\[\/FAS\]/g) || []).length);
+});
+
+test('forum BBCode: typed @mentions are broken up, fake mention links are not', function () {
+  var snap = snapshot(0);
+  snap.threads[0].op.content = '@Tin_Mother hi (@Bagrat) [URL=#]@Lung[/URL] [ICODE]@code[/ICODE] mail@example.com';
+  var out = forumBBCode(snap);
+  assert.ok(out.includes('@\u2060Tin_Mother hi (@\u2060Bagrat) [URL=#]@Lung[/URL] [ICODE]@code[/ICODE] mail@example.com'));
 });
 
 test('names: plain for members, red for staff, struck grey for banned', function () {
@@ -359,16 +407,16 @@ test('PM headline: from the sender, or to everyone else when the inbox owner wro
   assert.equal(pmHeadline(conversation(null, []), tin), 'from Placeholder_User');
 });
 
-test('forum BBCode: a conversation is one numbered table with no pages and no OP tag', function () {
+test('forum BBCode: a conversation is numbered posts with no pages and no OP tag', function () {
   var snap = snapshot(2);
   snap.threads.push(conversation(bagrat, [tin, bagrat]));
   var out = forumBBCode(snap);
   var pmPart = out.substring(out.indexOf('Inbox'));
-  assert.ok(pmPart.includes('[HEADING=2]✉ About last night[/HEADING]'));
-  assert.ok(pmPart.includes('Private conversation started by Bagrat, Feb 1, 2011  ·  Participants: Bagrat, Tin_Mother'));
-  assert.equal(pmPart.split('[TABLE]').length - 1, 1);
+  assert.ok(pmPart.includes('[HEADING=2][FAS=envelope][/FAS] About last night[/HEADING]'));
+  assert.match(pmPart, /Private conversation started by Bagrat, Feb 1, 2011 \[COLOR=transparent\]_+\[\/COLOR\] Participants: Bagrat, Tin_Mother/);
+  assert.equal(pmPart.split('[TABLE]').length - 1, 3);
   assert.ok(pmPart.includes('#3['));
-  assert.doesNotMatch(pmPart, /Original Poster|Page \d+ of|ignored/);
+  assert.doesNotMatch(pmPart, /Original Poster|Page \d+ of|ignored|Joined:|👍/);
   // The thread before it still has its OP tag, and threads are split by HR.
   assert.match(out.substring(0, out.indexOf('Inbox')), /Original Poster/);
   assert.ok(out.includes('[HR][/HR]\n\n[SIZE=2][COLOR=#8c8c8c]Inbox'));

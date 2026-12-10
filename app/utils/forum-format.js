@@ -613,19 +613,48 @@ function blend(a, b, amount) {
 
 // ---------------------------------------------------------------------------
 // Forum BBCode (SpaceBattles / Sufficient Velocity / Questionable Questing).
-// Uses BBCode that ships with XenForo 2.2+: TABLE, HEADING, HR, IMG width,
-// SIZE, COLOR, ICODE, SPOILER, CENTER, LEFT, RIGHT. Things learned from a test
-// post on a real XenForo forum:
-//   - tables are full width, and short tables split their columns evenly, so
-//     each page's posts share one table to keep the user column narrow
-//   - [TH] cells are shaded and centred, which makes a good per-post header bar
-//   - table cells are vertically centred, and BBCode can't change that
-//   - [BGCOLOR] doesn't exist, so coloured avatars have to be images
+// Things learned from posts on SpaceBattles (December 2026):
+//   - a [TABLE] is always full width and sizes its columns from what is in
+//     them, so a member column changes width from table to table, and every
+//     cell is centred top to bottom. So each post is a table of one cell: the
+//     member is an [FLEFT] float at the top left, and the post an [INDENT]
+//     wide enough to clear it. A line of see-through underscores keeps every
+//     member block the same width.
+//   - [INDENT=n] is 20px a level but stops at 5, so a deeper indent is two
+//     [INDENT]s, one inside the other
+//   - every run of spaces, no-break and em spaces included, becomes one space,
+//     so gaps are see-through underscores
+//   - a post may hold at most 10 pictures, so past that the avatars turn into
+//     letters (bbBudget)
+//   - [FAS=name] needs its [/FAS], or the icon is drawn again where the
+//     surrounding tag closes
+//   - all three forums have the same add-on tags on top of XenForo's own:
+//     [FLEFT], [FRIGHT], and Font Awesome icons as [FAS=name][/FAS]
+//   - [TH] cells are shaded, with a coloured line
+//     under them; [BGCOLOR] doesn't exist, so coloured avatars are pictures
+//   - a typed @Name becomes a real mention when posted, and notifies whoever
+//     has that name, so bbSafeMentions() breaks them up
 
-var NBSP = '\u00a0';
+var NBSP = ' ';
+var BB_ACCENT = BB_PALETTE[5];
+var BB_IMAGE_LIMIT = 10;
+// 120px of underscores at 9px Courier New: the member column's width.
+var BB_SPACER = '[FONT=Courier New][SIZE=1][COLOR=transparent]' + new Array(23).join('_') + '[/COLOR][/SIZE][/FONT]';
+// 140px: the member column plus its margin and a little air.
+var BB_INDENT_OPEN = '[INDENT=5][INDENT=2]';
+var BB_INDENT_CLOSE = '[/INDENT][/INDENT]';
+
+// A gap of about `width` spaces that the forum won't squash into one.
+function bbGap(width) {
+  return ' [COLOR=transparent]' + new Array(Math.max(1, width - 1)).join('_') + '[/COLOR] ';
+}
 
 function bbMuted(text, size) {
   return '[SIZE=' + (size || 2) + '][COLOR=' + BB_MUTED + ']' + text + '[/COLOR][/SIZE]';
+}
+
+function bbIcon(name) {
+  return '[FAS=' + name + '][/FAS]';
 }
 
 function bbButton(label) {
@@ -639,13 +668,13 @@ function bbPageNav(page, total) {
     if (p === '…') {
       parts.push('…');
     } else if (p === page) {
-      parts.push('[B][COLOR=' + BB_PALETTE[5] + ']' + NBSP + p + NBSP + '[/COLOR][/B]');
+      parts.push('[B][COLOR=' + BB_ACCENT + ']' + NBSP + p + NBSP + '[/COLOR][/B]');
     } else {
       parts.push(bbButton(p));
     }
   });
   if (page < total) { parts.push(bbButton('Next ›')); }
-  return '[RIGHT][COLOR=' + BB_MUTED + ']Page ' + page + ' of ' + total + '[/COLOR]   [SIZE=4]' + parts.join(' ') + '[/SIZE][/RIGHT]';
+  return '[RIGHT][COLOR=' + BB_MUTED + ']Page ' + page + ' of ' + total + '[/COLOR]' + bbGap(3) + '[SIZE=4]' + parts.join(' ') + '[/SIZE][/RIGHT]';
 }
 
 function bbName(user) {
@@ -657,21 +686,21 @@ function bbName(user) {
 }
 
 function bbAvatar(name, style, px, user) {
-  var url = customAvatarUrl(user) || avatarUrl(name, style);
+  var url = style === 'letter' ? null : customAvatarUrl(user) || avatarUrl(name, style);
   if (url) {
     return '[IMG width="' + px + 'px"]' + url + '[/IMG]';
   }
   var color = BB_PALETTE[avatarIndex(name)];
   return px > 48 ? '[SIZE=7][COLOR=' + color + '][B]' + initial(name) + '[/B][/COLOR][/SIZE]'
-                 : '[COLOR=' + color + ']■[/COLOR]';
+                 : '[B][COLOR=' + color + ']' + initial(name) + '[/COLOR][/B]';
 }
 
-// User titles under the name: Original Poster in bold, staff/verified/banned
-// in their banner colour, everything else muted.
+// Titles under the name: the OP, staff, verified and banned members in their
+// banner colour, anything else muted. No titles at all is a Registered Member.
 function bbTags(user, op) {
   var tags = [];
   if (op) {
-    tags.push('[B]Original Poster[/B]');
+    tags.push('[B][COLOR=' + BB_ACCENT + ']Original Poster[/COLOR][/B]');
   }
   ((user && user.tags) || []).forEach(function (tag) {
     if (bannerKind(tag.name)) {
@@ -680,130 +709,208 @@ function bbTags(user, op) {
       tags.push('[COLOR=' + BB_MUTED + ']' + tag.name + '[/COLOR]');
     }
   });
+  if (!((user && user.tags) || []).length) {
+    tags.push('[COLOR=' + BB_MUTED + ']Registered Member[/COLOR]');
+  }
   return tags;
 }
 
-// The rows for one post. Posts on the same page share one [TABLE] so the
-// columns stay the same width all the way down, like a real thread.
-function bbPostRows(entry, thread, options) {
+function bbStats(user, year) {
+  var stats = memberStats(user, year);
+  var rep = stats.reputation.charAt(0) === '-' ? '#d64545' : '#4caf50';
+  return '[SIZE=2][COLOR=' + BB_MUTED + ']Joined:[/COLOR] ' + stats.joined + '\n' +
+    '[COLOR=' + BB_MUTED + ']Posts:[/COLOR] ' + stats.posts + '\n' +
+    '[COLOR=' + BB_MUTED + ']Reputation:[/COLOR] [COLOR=' + rep + ']' + stats.reputation + '[/COLOR][/SIZE]';
+}
+
+// Reactions on the left, Reply / Quote / Report on the right.
+function bbFoot(reactions) {
+  var buttons = [bbIcon('reply') + ' Reply', bbIcon('quote-left') + ' Quote', bbIcon('flag') + ' Report'].join(bbGap(5));
+  return '[FRIGHT]' + bbMuted(buttons) + '[/FRIGHT]' + (reactions.length ? '[SIZE=2]' + reactions.map(function (r) {
+    return r.emoji + ' ' + r.count;
+  }).join(bbGap(3)) + '[/SIZE]' : NBSP);
+}
+
+// A typed @Name becomes a real mention when it's posted. A word joiner after
+// the @ looks the same and stops that. Links (Tinmother's own fake mentions),
+// [PLAIN] and code are left alone, as XenForo leaves them.
+function bbSafeMentions(text) {
+  return String(text).split(/(\[url[^\]]*\][\s\S]*?\[\/url\]|\[(plain|code|icode|php|html)\][\s\S]*?\[\/\2\])/i)
+    .map(function (part, i) {
+      if (i % 3 === 1) { return part; }
+      if (i % 3 === 2) { return ''; }
+      return part.replace(/(^|[\s\](,\/'"])@(?=[^\s\[@⁠])/g, '$1@⁠');
+    }).join('');
+}
+
+// One post, as its own table.
+function bbPost(entry, thread, options) {
   var post = entry.post;
   var name = userName(post.user);
-  var isOp = !thread.isPrivate && sameUser(post.user, thread.op && thread.op.user);
-  var content = String(post.content || '').replace(/\s+$/, '');
+  var pm = !!thread.isPrivate;
+  var isOp = !pm && sameUser(post.user, thread.op && thread.op.user);
+  var content = bbSafeMentions(String(post.content || '').replace(/\s+$/, ''));
   var tags = bbTags(post.user, isOp);
-  var out = [];
+  var extras = options.ctx.extras && !pm;
+  var foot = bbFoot(extras ? postReactions(post, entry.number, options.viewCount) : []);
+  var number = bbMuted('#' + entry.number);
+  var date = bbMuted(post.date || '');
 
   if (options.layout === 'stacked') {
-    // Header bar: avatar, name and titles. Content below.
-    out.push('[TR]');
-    out.push('[TH][LEFT]' + bbAvatar(name, options.avatars, 40, post.user) + ' [B]' + bbName(post.user) + '[/B]' +
-      (tags.length ? '   [SIZE=2]' + tags.join('  ·  ') + '[/SIZE]' : '') + '[/LEFT][/TH]');
-    out.push('[/TR]');
-    out.push('[TR]');
-    out.push('[TD]' + bbMuted((post.date || '') + '  ·  #' + entry.number) + '\n\n' + content + '[/TD]');
-    out.push('[/TR]');
-  } else {
-    // Header bar: date and post number. Then user column + content.
-    out.push('[TR]');
-    out.push('[TH][SIZE=2]' + (post.date || '') + '[/SIZE][/TH]');
-    out.push('[TH][RIGHT][SIZE=2]#' + entry.number + '[/SIZE][/RIGHT][/TH]');
-    out.push('[/TR]');
-    out.push('[TR]');
-    out.push('[TD][CENTER]' + bbAvatar(name, options.avatars, 64, post.user) + '\n' +
-      '[B]' + bbName(post.user) + '[/B]' +
-      (tags.length ? '\n[SIZE=2]' + tags.join('\n') + '[/SIZE]' : '') + '[/CENTER][/TD]');
-    out.push('[TD]' + content + '[/TD]');
-    out.push('[/TR]');
+    return [
+      '[TABLE]',
+      '[TR]',
+      '[TH][LEFT][FRIGHT]' + number + '[/FRIGHT]' + bbAvatar(name, options.avatars, 40, post.user) + ' [B]' + bbName(post.user) + '[/B]' + bbGap(3) +
+        '[SIZE=2]' + tags.join('  ·  ') + '[/SIZE][/LEFT][/TH]',
+      '[/TR]',
+      '[TR]',
+      '[TD]' + date + (extras ? bbGap(3) + bbMuted(memberLine(post.user, options.ctx.year)) : '') + '\n\n' + content + '\n\n' + foot + '[/TD]',
+      '[/TR]',
+      '[/TABLE]'
+    ].join('\n');
   }
-  return out;
+  var member = bbAvatar(name, options.avatars, 64, post.user) + '\n' +
+    '[B]' + bbName(post.user) + '[/B]\n' +
+    '[SIZE=2]' + tags.join('\n') + '[/SIZE]' +
+    (extras ? '\n\n' + bbStats(post.user, options.ctx.year) : '') +
+    '\n' + BB_SPACER;
+  return [
+    '[TABLE]',
+    '[TR]',
+    '[TD][FLEFT][CENTER]' + member + '[/CENTER][/FLEFT]' + BB_INDENT_OPEN + '[FRIGHT]' + number + '[/FRIGHT]' + date + '\n\n' +
+      content + '\n\n' + foot + BB_INDENT_CLOSE + '[/TD]',
+    '[/TR]',
+    '[/TABLE]'
+  ].join('\n');
 }
 
-function bbPostTable(entries, thread, options) {
-  var rows = [];
-  entries.forEach(function (entry) {
-    rows.push.apply(rows, bbPostRows(entry, thread, options));
-  });
-  return ['[TABLE]'].concat(rows, ['[/TABLE]']).join('\n');
+function memberLine(user, year) {
+  var stats = memberStats(user, year);
+  return 'Joined ' + stats.joined + '  ·  ' + stats.posts + ' posts';
 }
 
-// Every message of a conversation in one table, numbered from 1, with no
-// pages: XenForo conversations rarely run past one page.
+function bbPosts(entries, thread, options) {
+  return entries.map(function (entry) { return bbPost(entry, thread, options); }).join('\n');
+}
+
+// Every message of a conversation, numbered from 1, with no pages: XenForo
+// conversations rarely run past one page.
 function conversationEntries(thread) {
   return [thread.op || {}].concat(thread.replies || []).map(function (post, i) {
     return { post: post, number: i + 1 };
   });
 }
 
-function bbConversation(thread, snapshot, opts) {
+// The forum's banner and nav bar, with the reader's inbox, alerts and name.
+function bbHeader(snapshot, ctx, options) {
+  var me = snapshot.perspective;
+  var badge = function (icon, count) {
+    return bbIcon(icon) + (count ? ' [SIZE=2][B][COLOR=#e0533d]' + count + '[/COLOR][/B][/SIZE]' : '');
+  };
+  var tabs = NAV_TABS.map(function (tab, i) {
+    return i === 0 ? '[B][COLOR=' + BB_ACCENT + ']' + tab + '[/COLOR][/B]' : tab;
+  }).join(bbGap(6));
+  var emblem = options.trim >= 3 ? '' : '[FLEFT][IMG width="48px"]' + FORUM_ASSETS + 'emblem.png[/IMG][/FLEFT]';
+  var avatar = options.trim >= 1 ? '' : bbAvatar(userName(me), options.avatars, 20, me) + ' ';
+  return [
+    '[TABLE]',
+    '[TR]',
+    '[TH][LEFT]' + emblem + '[SIZE=6][B]' + ctx.logo + '[/B][/SIZE]' +
+      (ctx.tagline ? '\n[SIZE=3][I]' + ctx.tagline + '[/I][/SIZE]' : '') + '[/LEFT][/TH]',
+    '[/TR]',
+    '[TR]',
+    '[TD][FRIGHT]' + badge('envelope', ctx.badges.inbox) + bbGap(6) + badge('bell', ctx.badges.alerts) + bbGap(6) +
+      avatar + '[B]' + userName(me) + '[/B][/FRIGHT]' + tabs + '[/TD]',
+    '[/TR]',
+    '[/TABLE]'
+  ].join('\n');
+}
+
+function bbThread(thread, snapshot, options) {
+  var ctx = options.ctx;
+  var info = threadLayout(thread, snapshot.postsPerPage);
+  var stats = threadStats(thread, snapshot.postsPerPage);
+  var parts = ['Forums', 'Boards'].concat(locationParts(thread.location));
+  var op = thread.op || {};
+  var opts = { layout: options.layout, avatars: options.avatars, trim: options.trim, ctx: options.ctx, viewCount: stats.viewCount };
+  var opEntry = { post: op, number: 1 };
+  var meta = [bbIcon('user') + ' ' + userName(op.user)];
+  var out = [];
+
+  if (op.date) { meta.push(bbIcon('clock') + ' ' + op.date); }
+  if (ctx.extras) {
+    meta.push(bbIcon('eye') + ' ' + stats.views + ' views', bbIcon('comments') + ' ' + stats.replies + ' replies');
+  }
+  out.push(bbMuted(parts.join(' › ')));
+  out.push('[HEADING=2]' + (thread.name || '') + '[/HEADING]');
+  out.push(bbMuted(meta.join(bbGap(6))));
+
+  if (info.opOnFirstPage) {
+    // The OP is the first post of page 1.
+    out.push(bbPageNav(1, info.endPage));
+    var firstPage = info.pages.length && info.pages[0].page === 1 ? info.pages[0].posts : [];
+    out.push(bbPosts([opEntry].concat(firstPage), thread, opts));
+  } else {
+    out.push(bbPosts([opEntry], thread, opts));
+  }
+
+  info.pages.forEach(function (page, i) {
+    if (info.opOnFirstPage && i === 0) { return; }
+    out.push(bbPageNav(page.page, info.endPage));
+    out.push(bbPosts(page.posts, thread, opts));
+  });
+
+  var lastPage = info.pages.length ? info.pages[info.pages.length - 1].page : info.startPage;
+  out.push(bbPageNav(lastPage, info.endPage));
+  return out;
+}
+
+function bbConversation(thread, snapshot, options) {
   var opener = thread.op && thread.op.user;
   var people = pmParticipants(thread, snapshot.perspective).map(userName);
   return [
-    bbMuted('Inbox ► Conversations'),
-    '[HEADING=2]✉ ' + (thread.name || '') + '[/HEADING]',
+    bbMuted('Inbox › Conversations'),
+    '[HEADING=2]' + bbIcon('envelope') + ' ' + (thread.name || '') + '[/HEADING]',
     bbMuted('Private conversation started by ' + userName(opener) + ', ' + ((thread.op && thread.op.date) || '') +
-      '  ·  Participants: ' + people.join(', ')),
-    bbPostTable(conversationEntries(thread), thread, opts)
+      bbGap(6) + 'Participants: ' + people.join(', ')),
+    bbPosts(conversationEntries(thread), thread, options)
   ];
 }
 
+// How many pictures a piece of BBCode shows.
+export function bbImageCount(text) {
+  return (String(text).match(/\[img[\s=\]]/gi) || []).length;
+}
+
+// The forum turns away a post with more than 10 pictures. Past that, give up
+// pictures in this order until it fits: the reader's own small avatar in the
+// nav bar, then every post's avatar (they become letters), then the emblem.
+// Pictures in the posts themselves are the writer's to cut.
 export function forumBBCode(snapshot, options) {
   options = options || {};
+  var text;
+  for (var trim = 0; trim <= 3; trim++) {
+    text = forumBBCodeTrimmed(snapshot, options, trim);
+    if (bbImageCount(text) <= BB_IMAGE_LIMIT) { break; }
+  }
+  return text;
+}
+
+function forumBBCodeTrimmed(snapshot, options, trim) {
   var opts = {
     layout: options.layout === 'stacked' ? 'stacked' : 'sidebar',
-    avatars: avatarStyle(options.avatars)
+    avatars: trim >= 2 ? 'letter' : avatarStyle(options.avatars),
+    trim: trim,
+    ctx: forumContext(snapshot)
   };
-  var forumName = snapshot.forumName || DEFAULT_FORUM_NAME;
-  var out = [];
-
-  out.push('[TABLE]');
-  out.push('[TR]');
-  out.push('[TH][SIZE=5]' + forumName + '[/SIZE][/TH]');
-  out.push('[/TR]');
-  out.push('[TR]');
-  out.push('[TD][B]Welcome to the ' + forumName + ' message boards.[/B]\n' +
-    'You are currently logged in, [U]' + userName(snapshot.perspective) + '[/U]\n' +
-    '[SPOILER="You are viewing"]\n' +
-    viewingLines(snapshot).map(function (l) { return '• ' + l; }).join('\n') +
-    '\n[/SPOILER][/TD]');
-  out.push('[/TR]');
-  out.push('[/TABLE]');
+  var out = [bbHeader(snapshot, opts.ctx, opts)];
 
   (snapshot.threads || []).forEach(function (thread, threadIndex) {
-    var info = threadLayout(thread, snapshot.postsPerPage);
-    var parts = locationParts(thread.location);
-    var opName = userName(thread.op && thread.op.user);
-    var opEntry = { post: thread.op || {}, number: 1 };
-
     if (threadIndex > 0) {
       out.push('[HR][/HR]');
     }
     out.push('');
-    if (thread.isPrivate) {
-      out.push.apply(out, bbConversation(thread, snapshot, opts));
-      return;
-    }
-    out.push(bbMuted('Forums ► Boards' + (parts.length ? ' ► ' + parts.join(' ► ') : '')));
-    out.push('[HEADING=2]' + (thread.name || '') + '[/HEADING]');
-    out.push(bbMuted('Discussion' + (parts.length ? " in '" + parts[parts.length - 1] + "'" : '') +
-      ' started by ' + opName + ', ' + ((thread.op && thread.op.date) || '')));
-
-    if (info.opOnFirstPage) {
-      // The OP is the first post of page 1.
-      out.push(bbPageNav(1, info.endPage));
-      var firstPage = info.pages.length && info.pages[0].page === 1 ? info.pages[0].posts : [];
-      out.push(bbPostTable([opEntry].concat(firstPage), thread, opts));
-    } else {
-      out.push(bbPostTable([opEntry], thread, opts));
-    }
-
-    info.pages.forEach(function (page, i) {
-      if (info.opOnFirstPage && i === 0) { return; }
-      out.push(bbPageNav(page.page, info.endPage));
-      out.push(bbPostTable(page.posts, thread, opts));
-    });
-
-    var lastPage = info.pages.length ? info.pages[info.pages.length - 1].page : info.startPage;
-    out.push(bbPageNav(lastPage, info.endPage));
+    out.push.apply(out, thread.isPrivate ? bbConversation(thread, snapshot, opts) : bbThread(thread, snapshot, opts));
   });
 
   return out.join('\n');
@@ -1465,7 +1572,7 @@ function flBodyStyles(t) {
   [0.65, 0.8, 1, 1.15, 1.4, 1.7, 2.1].forEach(function (size, i) {
     styles['bb-size-' + (i + 1)] = 'font-size: ' + size + 'em';
   });
-  [1, 2, 3].forEach(function (level) {
+  [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(function (level) {
     styles['bb-indent-' + level] = 'margin-left: ' + (2 * level) + 'em';
   });
   return styles;

@@ -13,7 +13,8 @@
 var BLOCK_TAGS = {
   quote: true, spoiler: true, center: true, left: true, right: true,
   justify: true, indent: true, list: true, table: true, tr: true, td: true,
-  th: true, code: true, php: true, html: true, heading: true, hr: true, media: true
+  th: true, code: true, php: true, html: true, heading: true, hr: true, media: true,
+  fleft: true, fright: true
 };
 
 var RAW_TAGS = { code: true, php: true, html: true, icode: true, plain: true };
@@ -24,10 +25,16 @@ var KNOWN_TAGS = {
   right: true, justify: true, indent: true, quote: true, spoiler: true,
   ispoiler: true, code: true, php: true, html: true, icode: true, plain: true,
   list: true, '*': true, table: true, tr: true, td: true, th: true,
-  heading: true, hr: true, user: true, media: true, sub: true, sup: true
+  heading: true, hr: true, user: true, media: true, sub: true, sup: true,
+  fleft: true, fright: true, fas: true, far: true
 };
 
-var VOID_TAGS = { hr: true };
+// [FAS=name] and [FAR=name] are Font Awesome icons, with no closing tag.
+var VOID_TAGS = { hr: true, fas: true, far: true };
+
+// Font Awesome 6 names (the forums') that are spelled differently in the
+// app's Font Awesome 4.
+var FA4_NAMES = { clock: 'clock-o', 'quote-left': 'quote-left', flag: 'flag' };
 
 export function escapeHtml(text) {
   return String(text === null || text === undefined ? '' : text)
@@ -413,7 +420,8 @@ Renderer.prototype.node = function (node) {
       return this.wrapBlock('div', ' class="' + this.cls('align-' + node.name) + '"' + align, inner(ao3));
     }
     case 'indent': {
-      var level = Math.max(1, Math.min(3, parseInt(stripQuotes(opt || '1'), 10) || 1));
+      // XenForo takes any level (20px each); the AO3 skin has three.
+      var level = Math.max(1, Math.min(ao3 ? 3 : 10, parseInt(stripQuotes(opt || '1'), 10) || 1));
       return this.wrapBlock('div', ' class="' + this.cls('indent ' + 'indent-' + level) + '"', inner(ao3));
     }
     case 'quote': {
@@ -484,6 +492,15 @@ Renderer.prototype.node = function (node) {
     }
     case 'hr':
       return '<hr class="' + this.cls('hr') + '" />';
+    case 'fleft':
+    case 'fright':
+      // The forums' add-on floats. AO3 has no floats to give them.
+      return ao3 ? inner(ao3) : this.wrapBlock('div', ' class="' + this.cls(node.name) + '"', inner());
+    case 'fas':
+    case 'far': {
+      var icon = String(stripQuotes(opt || '')).toLowerCase().replace(/[^a-z0-9-]/g, '');
+      return ao3 || !icon ? '' : '<i class="' + this.cls('fa') + ' fa fa-' + (FA4_NAMES[icon] || icon) + '" aria-hidden="true"></i>';
+    }
     case 'user':
       return '<strong class="' + this.cls('mention') + '">' + inner() + '</strong>';
     default:
